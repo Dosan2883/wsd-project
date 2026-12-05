@@ -1,5 +1,6 @@
 package com.gamenews.articles;
 
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.*;
@@ -10,6 +11,12 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     @EntityGraph(attributePaths = {"source", "game"})
     Optional<Article> findByIdAndStatus(Long id, Article.Status status);
+
+    boolean existsByIdAndStatus(long id, Article.Status status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Article a where a.id = :id")
+    Optional<Article> findForModeration(@Param("id") long id);
 
     @EntityGraph(attributePaths = {"source", "game"})
     @Query("""

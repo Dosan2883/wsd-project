@@ -25,6 +25,8 @@ public class UserAccount {
     private String suspensionReason;
     @Column(name = "suspended_at")
     private Instant suspendedAt;
+    @Version
+    private long version;
 
     protected UserAccount() {}
 
@@ -44,6 +46,7 @@ public class UserAccount {
     public Instant getCreatedAt() { return createdAt; }
     public String getSuspensionReason() { return suspensionReason; }
     public Instant getSuspendedAt() { return suspendedAt; }
+    public long getVersion() { return version; }
 
     public void suspend(String reason) {
         if (reason == null || reason.isBlank() || reason.length() > 500) {

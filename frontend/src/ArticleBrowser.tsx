@@ -4,6 +4,8 @@ import { api, ApiError } from './api'
 import type { ArticleDetail, ArticlePage, Game } from './articles'
 import { koreanDate, trustedThumbnail } from './articles'
 import SteamGamePicker from './SteamGamePicker'
+import ReportForm from './ReportForm'
+import ArticleComments from './ArticleComments'
 import type { SteamGame } from './SteamGamePicker'
 
 function readRoute() {
@@ -157,6 +159,8 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
         <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{koreanDate(detail.publishedAt)} (한국 시간)</time></div>
         <div className="article-body">{detail.body}</div>
         {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">원문 보기 ↗</a>}
+        <ReportForm key={`${detail.id}:${Boolean(token)}`} id={detail.id} token={token} onAuthFailure={onSessionExpired} />
+        <ArticleComments key={detail.id} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
       </article>
     </>}
   </main>

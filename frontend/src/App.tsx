@@ -6,12 +6,14 @@ import ArticleBrowser from './ArticleBrowser'
 import { forgetSession, readSession, rememberSession } from './session'
 import { koreanDate } from './articles'
 import IngestionPanel from './IngestionPanel'
+import { ModerationHistory, MyReports, ReportInbox } from './ReportCenter'
+import UserManagement from './UserManagement'
 
-type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'ingestions'
+type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users'
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
-  return ['login', 'signup', 'account', 'admin', 'ingestions'].includes(path) ? path as Page : 'articles'
+  return ['login', 'signup', 'account', 'admin', 'ingestions', 'my-reports', 'reports', 'moderation-actions', 'users'].includes(path) ? path as Page : 'articles'
 }
 
 export default function App() {
@@ -149,14 +151,39 @@ export default function App() {
     } finally { if (!controller.signal.aborted) setPending(false) }
   }
 
-  const needsLogin = (page === 'account' || page === 'admin' || page === 'ingestions') && !session
+  const adminReports = page === 'reports' || page === 'moderation-actions'
+  const adminManagement = adminReports || page === 'users'
+  const needsLogin = (page === 'account' || page === 'admin' || page === 'ingestions' || page === 'my-reports' || adminManagement) && !session
   const form = page === 'login' || page === 'signup' || needsLogin
   const signup = page === 'signup'
+  let reportsView = null
+  if (session) {
+    const access = { token: session.accessToken, onAuthFailure: handleAuthFailure }
+    if (page === 'my-reports') reportsView = <MyReports {...access} />
+    if (adminManagement) {
+      if (session.user.role !== 'ADMIN') {
+        reportsView = <main className="news-layout"><p className="news-state" role="alert">{page === 'users' ? '회원 관리는 관리자만 이용할 수 있습니다.' : '신고 관리는 관리자만 이용할 수 있습니다.'}</p></main>
+      } else {
+        reportsView = page === 'users' ? <UserManagement {...access} currentUserId={session.user.id} />
+          : page === 'reports' ? <ReportInbox {...access} /> : <ModerationHistory {...access} />
+      }
+    }
+  }
   return <div className="shell">
     <header className="header">
       <a href="#/articles" className="brand" aria-label="GAMELOG 홈"><span className="brand-icon">G</span> GAMELOG<span className="brand-dot">.</span></a>
       <span className="header-caption">게임의 다음 소식을 만나는 곳</span>
-      {session && <nav className="header-nav" aria-label="회원 메뉴"><a className="text-button" href="#/articles" aria-current={page === 'articles' ? 'page' : undefined}>글 목록</a>{session.user.role === 'ADMIN' && <a className="text-button" href="#/ingestions" aria-current={page === 'ingestions' ? 'page' : undefined}>수집 관리</a>}<a className="text-button" href="#/account" aria-current={page === 'account' ? 'page' : undefined}>내 계정</a><button className="text-button" onClick={() => clearSession('로그아웃되었습니다.')}>로그아웃</button></nav>}
+      {session && <nav className="header-nav" aria-label="회원 메뉴">
+        <a className="text-button" href="#/articles" aria-current={page === 'articles' ? 'page' : undefined}>글 목록</a>
+        <a className="text-button" href="#/my-reports" aria-current={page === 'my-reports' ? 'page' : undefined}>내 신고</a>
+        {session.user.role === 'ADMIN' && <>
+          <a className="text-button" href="#/reports" aria-current={adminReports ? 'page' : undefined}>신고 관리</a>
+          <a className="text-button" href="#/users" aria-current={page === 'users' ? 'page' : undefined}>회원 관리</a>
+          <a className="text-button" href="#/ingestions" aria-current={page === 'ingestions' ? 'page' : undefined}>수집 관리</a>
+        </>}
+        <a className="text-button" href="#/account" aria-current={page === 'account' ? 'page' : undefined}>내 계정</a>
+        <button className="text-button" onClick={() => clearSession('로그아웃되었습니다.')}>로그아웃</button>
+      </nav>}
       {!session && !restoring && <nav className="header-nav" aria-label="계정 메뉴">
         <a className="text-button" href="#/login" aria-current={page === 'login' ? 'page' : undefined}>로그인</a>
         <a className="text-button" href="#/signup" aria-current={signup ? 'page' : undefined}>회원가입</a>
@@ -164,7 +191,7 @@ export default function App() {
     </header>
     {suspension && <section className="suspension-banner" role="alert" aria-label="계정 정지 안내"><h2>계정 이용이 정지되었습니다</h2><dl><div><dt>정지 사유</dt><dd>{suspension.reason}</dd></div><div><dt>정지 일시</dt><dd>{suspension.suspendedAt && Number.isFinite(Date.parse(suspension.suspendedAt)) ? `${koreanDate(suspension.suspendedAt)} (한국 시간)` : '과거 정지 일시가 등록되어 있지 않습니다.'}</dd></div></dl></section>}
     {!restoring && page === 'articles' && notice && <p className="notice" role="status">{notice}</p>}
-    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
+    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
       <aside className="intro">
         <span className="eyebrow">YOUR NEXT CHAPTER</span>
         <h1>좋아하는 게임의<br />다음 이야기를<br /><span>함께 만나세요.</span></h1>
@@ -192,7 +219,7 @@ export default function App() {
         </>}
         <div className="session-note"><span aria-hidden="true">◈</span><p>로그인은 현재 탭에서 유지되며, 새로고침 시 서버에서 다시 확인합니다.<br />인증이 만료되면 다시 로그인해 주세요.</p></div>
       </section>
-    </main>}
+    </main>)}
     <footer className="footer"><span>© {new Date().getFullYear()} GAMELOG</span><span>게임을 좋아하는 우리를 위한 공간</span></footer>
   </div>
 }

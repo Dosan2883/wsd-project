@@ -1,6 +1,6 @@
 # GAMELOG — 회원 인증과 Steam 뉴스 자동 수집
 
-[개정 기능별 상세 구현 계획](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)의 **3번 → 1단계 회원 인증**, **2단계 Steam 뉴스 자동 수집·정제·공개**, **3단계 공개 뉴스 목록·상세·게임 필터** 구현입니다. React + TypeScript, Spring Boot + Java 21, Spring Security, JPA, Flyway를 사용합니다.
+[개정 기능별 상세 구현 계획](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)의 **1단계 회원 인증**, **2단계 Steam 뉴스 수집**, **3단계 공개 뉴스 조회**, **4단계 뉴스 신고와 관리자 처리**, **5단계 댓글과 댓글·사용자 신고**, **6단계 회원 관리와 오조치 복구**를 구현했습니다. React + TypeScript, Spring Boot + Java 21, Spring Security, JPA, Flyway를 사용합니다.
 
 인증 기능은 [개정 통합본의 3번 → 1단계](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)를 기준으로 정지 사유·일시 안내와 새로고침 시 `/api/me` 재검증을 반영했습니다. 상세 응답 형식과 저장 정책은 [인증 API 문서](docs/auth-api.md)에 있습니다.
 
@@ -89,7 +89,7 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 | POST | `/api/admin/ingestions` | 활성 관리자 | 200 즉시 수집 결과 |
 | GET | `/api/admin/ingestions?page=&size=` | 활성 관리자 | 200 수집 이력 |
 
-`/api/admin/access`는 1단계 서버 권한 확인용 API입니다. 신고·회원 관리 기능은 아직 포함하지 않습니다. 회원 정지·권한 변경은 이후 관리자 기능에서 연결할 수 있게 엔티티와 요청 시 검사를 마련했습니다.
+회원은 뉴스 상세에서 댓글을 작성하고 뉴스·댓글·사용자 신고를 제출할 수 있습니다. 관리자는 **신고 관리**에서 뉴스·댓글 숨김, 게임 분류 정정, 사용자 정지 또는 기각을 처리하고, **처리 이력**에서 오조치를 복구합니다. **회원 관리**에서는 이메일·상태로 회원을 찾고 직접 정지하거나 해제할 수 있습니다. API와 시연 순서는 [댓글·신고·복구 가이드](docs/reports.md)를 참고하세요.
 
 ## 검증
 

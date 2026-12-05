@@ -22,6 +22,7 @@ beforeEach(() => {
     if (input === '/api/auth/login') return reply(session)
     if (input === '/api/games') return reply([game])
     if (input === '/api/articles/1') return reply(article)
+    if (input.startsWith('/api/articles/1/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
     return reply(list)
   }))
 })

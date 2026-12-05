@@ -184,7 +184,7 @@ class AuthIntegrationTest {
     @Test void 정지해제시안내정보가제거되고기존유효토큰도다시사용한다() throws Exception {
         var user = account(UserAccount.Role.USER);
         String token = login();
-        user.suspend("운영 정책 위반"); users.saveAndFlush(user);
+        user.suspend("운영 정책 위반"); user = users.saveAndFlush(user);
         user.restore(); users.saveAndFlush(user);
         var restored = users.findById(user.getId()).orElseThrow();
         assertThat(restored.getSuspensionReason()).isNull();
