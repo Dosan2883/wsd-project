@@ -8,12 +8,13 @@ import { koreanDate } from './articles'
 import IngestionPanel from './IngestionPanel'
 import { ModerationHistory, MyReports, ReportInbox } from './ReportCenter'
 import UserManagement from './UserManagement'
+import BookmarkList from './BookmarkList'
 
-type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users'
+type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
-  return ['login', 'signup', 'account', 'admin', 'ingestions', 'my-reports', 'reports', 'moderation-actions', 'users'].includes(path) ? path as Page : 'articles'
+  return ['login', 'signup', 'account', 'admin', 'ingestions', 'my-reports', 'reports', 'moderation-actions', 'users', 'my-page'].includes(path) ? path as Page : 'articles'
 }
 
 export default function App() {
@@ -153,13 +154,14 @@ export default function App() {
 
   const adminReports = page === 'reports' || page === 'moderation-actions'
   const adminManagement = adminReports || page === 'users'
-  const needsLogin = (page === 'account' || page === 'admin' || page === 'ingestions' || page === 'my-reports' || adminManagement) && !session
+  const needsLogin = (page === 'account' || page === 'admin' || page === 'ingestions' || page === 'my-reports' || page === 'my-page' || adminManagement) && !session
   const form = page === 'login' || page === 'signup' || needsLogin
   const signup = page === 'signup'
   let reportsView = null
   if (session) {
     const access = { token: session.accessToken, onAuthFailure: handleAuthFailure }
     if (page === 'my-reports') reportsView = <MyReports {...access} />
+    if (page === 'my-page') reportsView = <BookmarkList {...access} />
     if (adminManagement) {
       if (session.user.role !== 'ADMIN') {
         reportsView = <main className="news-layout"><p className="news-state" role="alert">{page === 'users' ? '회원 관리는 관리자만 이용할 수 있습니다.' : '신고 관리는 관리자만 이용할 수 있습니다.'}</p></main>
@@ -175,6 +177,7 @@ export default function App() {
       <span className="header-caption">게임의 다음 소식을 만나는 곳</span>
       {session && <nav className="header-nav" aria-label="회원 메뉴">
         <a className="text-button" href="#/articles" aria-current={page === 'articles' ? 'page' : undefined}>글 목록</a>
+        <a className="text-button" href="#/my-page" aria-current={page === 'my-page' ? 'page' : undefined}>마이페이지</a>
         <a className="text-button" href="#/my-reports" aria-current={page === 'my-reports' ? 'page' : undefined}>내 신고</a>
         {session.user.role === 'ADMIN' && <>
           <a className="text-button" href="#/reports" aria-current={adminReports ? 'page' : undefined}>신고 관리</a>

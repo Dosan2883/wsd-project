@@ -145,3 +145,24 @@
 .user-search input { flex: 1; }
 .user-search select { justify-self: start; }
 .admin-action-form { margin-top: 14px; }
+.article-reactions { border-top: 1px solid #e4e6dd; margin-top: 24px; padding-top: 20px; }
+.reaction-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.reaction-actions button[aria-pressed="true"] { background: #254a3d; border-color: #254a3d; color: #fff; }
+.reaction-count { color: #365a3e; font-size: 13px; }
+.bookmark-layout { max-width: 900px; margin-inline: auto; }
+.bookmark-list { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none; }
+.bookmark-entry { border: 1px solid #e4e6dd; border-radius: 10px; background: #fff; padding: 20px; overflow-wrap: anywhere; }
+.bookmark-content { display: flex; gap: 18px; align-items: flex-start; }
+.bookmark-content > div { min-width: 0; }
+.bookmark-content h3 { font-size: 18px; line-height: 1.5; margin: 6px 0 10px; }
+.bookmark-content h3 a:hover { text-decoration: underline; }
+.bookmark-thumbnail { width: 160px; height: 100px; flex-shrink: 0; border-radius: 7px; object-fit: cover; }
+.bookmark-thumbnail[hidden] { display: none; }
+.bookmark-excerpt { font-size: 13px; color: #52634c; line-height: 1.7; margin: 0 0 10px; }
+.bookmark-unavailable { font-size: 14px; color: #52634c; line-height: 1.7; margin: 0 0 14px; }
+.bookmark-footer { border-top: 1px solid #edf0e7; margin-top: 16px; padding-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+@media (max-width: 560px) {
+  .bookmark-content { flex-direction: column; }
+  .bookmark-thumbnail { width: 100%; height: 150px; }
+  .bookmark-footer { align-items: flex-start; flex-wrap: wrap; }
+}

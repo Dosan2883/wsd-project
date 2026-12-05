@@ -1,6 +1,6 @@
 # GAMELOG — 회원 인증과 Steam 뉴스 자동 수집
 
-[개정 기능별 상세 구현 계획](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)의 **1단계 회원 인증**, **2단계 Steam 뉴스 수집**, **3단계 공개 뉴스 조회**, **4단계 뉴스 신고와 관리자 처리**, **5단계 댓글과 댓글·사용자 신고**, **6단계 회원 관리와 오조치 복구**를 구현했습니다. React + TypeScript, Spring Boot + Java 21, Spring Security, JPA, Flyway를 사용합니다.
+[개정 기능별 상세 구현 계획](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)의 **1단계 회원 인증**, **2단계 Steam 뉴스 수집**, **3단계 공개 뉴스 조회**, **4단계 뉴스 신고와 관리자 처리**, **5단계 댓글과 댓글·사용자 신고**, **6단계 회원 관리와 오조치 복구**, **7단계 좋아요·즐겨찾기·마이페이지**를 구현했습니다. React + TypeScript, Spring Boot + Java 21, Spring Security, JPA, Flyway를 사용합니다.
 
 인증 기능은 [개정 통합본의 3번 → 1단계](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)를 기준으로 정지 사유·일시 안내와 새로고침 시 `/api/me` 재검증을 반영했습니다. 상세 응답 형식과 저장 정책은 [인증 API 문서](docs/auth-api.md)에 있습니다.
 
