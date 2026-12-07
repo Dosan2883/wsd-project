@@ -1,4 +1,8 @@
 spring:
+  task:
+    scheduling:
+      pool:
+        size: 2
   datasource:
     url: ${DB_URL:jdbc:h2:file:./data/gamenews;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
     username: ${DB_USERNAME:sa}
@@ -39,3 +43,15 @@ integration:
     max-retries: 2
     min-interval-ms: 280
     stale-hours: 168
+  itad:
+    enabled: ${ITAD_ENABLED:false}
+    api-key: ${ITAD_API_KEY:}
+    default-country: ${ITAD_COUNTRY:KR}
+    allowed-countries: [KR, US]
+    timeout-ms: 10000
+    max-retries: 2
+    cache-ttl-minutes: 360
+    max-stale-hours: 72
+    scheduling-enabled: ${ITAD_SCHEDULING_ENABLED:true}
+    interval-ms: 21600000
+    initial-delay-ms: 60000

@@ -185,17 +185,34 @@
 .game-company-group h3 { font-size: 15px; }
 .game-company-group p, .game-company-group li { font-size: 13px; line-height: 1.9; color: #56614c; }
 .game-company-group ul { list-style: none; margin: 0; padding: 0; }
+.game-price-card { margin-top: 24px; padding: 24px 30px; background: #fff; border: 1px solid #e4e6dd; border-radius: 14px; }
+.game-price-card .list-summary { flex-wrap: wrap; margin: 0 0 16px; gap: 8px; }
+.game-price-card .list-summary h2 { margin: 0; }
+.game-price-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.game-price-label { font-size: 13px; color: #56614c; }
+.game-price-amount { font-size: clamp(22px, 4vw, 30px); }
+.game-price-main .badge { font-weight: 700; }
+.game-price-link { margin-inline-start: auto; }
+.game-price-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0 0; color: #56614c; font-size: 12px; }
+.game-price-meta > div { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.game-price-meta dt { font-weight: 700; }
+.game-price-meta dd { margin: 0; overflow-wrap: anywhere; }
+.game-price-message { margin: 0; color: #56614c; font-size: 13px; line-height: 1.7; }
+.game-price-card > .notice { margin: 14px 0 0; }
 .game-latest-news { margin-top: 36px; }
 .game-news-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .game-news-list li { background: #fff; border: 1px solid #e4e6dd; border-radius: 10px; padding: 22px; overflow-wrap: anywhere; }
 .game-news-list h3 { font-size: 17px; line-height: 1.6; margin: 0 0 10px; }
 .game-news-list p { font-size: 13px; line-height: 1.8; color: #75826b; margin: 0 0 16px; }
 .game-news-list li > div { display: flex; justify-content: space-between; gap: 12px; font-size: 10px; color: #7c8a71; }
-.igdb-sync-section { border-top: 1px solid #dce2d2; margin-top: 38px; padding-top: 30px; }
-.igdb-sync-section .notice p { margin: 0; }
+.igdb-sync-section, .price-sync-section { border-top: 1px solid #dce2d2; margin-top: 38px; padding-top: 30px; }
+.igdb-sync-section .notice p, .price-sync-section .notice p { margin: 0; }
+.price-sync-section .notice p + p { margin-top: 4px; }
 .igdb-sync-section .notice a { text-decoration: underline; }
 @media (max-width: 720px) {
   .game-detail-card { padding: 24px 20px; }
+  .game-price-card { padding: 20px; }
+  .game-price-link { margin-inline-start: 0; }
   .game-detail-header { flex-direction: column; gap: 24px; }
   .game-cover { width: 135px; height: 180px; }
   .game-detail-heading { width: 100%; }

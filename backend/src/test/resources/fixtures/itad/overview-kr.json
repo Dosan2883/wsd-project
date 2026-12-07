@@ -1,0 +1,52 @@
+{
+  "prices": [
+    {
+      "id": "018d0000-0000-7000-8000-000000000001",
+      "current": {
+        "shop": {"id": 61, "name": "Steam", "newValue": true},
+        "price": {"amount": 39800.25, "currency": "KRW"},
+        "regular": {"amount": 59800.25, "currency": "KRW"},
+        "cut": 33,
+        "url": "https://shop.example.com/paid?ref=example&target=pc%2Fgame"
+      },
+      "lowest": {"price": {"amount": 29900.10, "currency": "KRW"}}
+    },
+    {
+      "id": "018d0000-0000-7000-8000-000000000002",
+      "current": {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 0, "currency": "KRW"},
+        "regular": {"amount": 0, "currency": "KRW"},
+        "cut": 0,
+        "url": "https://shop.example.com/free"
+      },
+      "lowest": null
+    },
+    {
+      "id": "018d0000-0000-7000-8000-000000000003",
+      "current": null
+    },
+    {
+      "id": "018d0000-0000-7000-8000-000000000004",
+      "current": {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 12900, "currency": "KRW"},
+        "regular": {"amount": 14900, "currency": "KRW"},
+        "cut": 13,
+        "url": "http://shop.example.com/unsecured"
+      }
+    },
+    {
+      "id": "018d0000-0000-7000-8000-000000000005",
+      "current": {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 12900.001, "currency": "KRW"},
+        "regular": {"amount": 14900, "currency": "USD"},
+        "cut": 12.5,
+        "url": "https://shop.example.com/invalid-quote"
+      }
+    }
+  ],
+  "bundles": [],
+  "extraField": {"example": "합성 응답 확장 필드"}
+}

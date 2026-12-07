@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import type { ArticleSummary, Game } from './articles'
 import { koreanDate, safeHttpsLink, trustedThumbnail } from './articles'
+import GamePriceCard from './GamePriceCard'
 
 type Company = { name: string; websiteUrl: string | null }
 export type GameDetail = Game & {
@@ -97,7 +98,7 @@ export default function GameDetailPage() {
           {game.supporting.length > 0 && <CompanyList title="제작 지원" companies={game.supporting} />}
         </div>
       </article>
-      {/* 11단계 가격·할인 카드의 삽입 위치. 연동 전에는 가격 API를 호출하지 않는다. */}
+      <GamePriceCard key={game.id} gameId={game.id} />
       <section className="game-latest-news" aria-labelledby="game-latest-title">
         <div className="list-summary"><h2 id="game-latest-title">최신 공개 뉴스</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>이 게임의 전체 뉴스 보기 →</a></div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>

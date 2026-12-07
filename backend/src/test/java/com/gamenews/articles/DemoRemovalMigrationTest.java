@@ -26,7 +26,7 @@ class DemoRemovalMigrationTest {
                 sql.executeUpdate("INSERT INTO articles(source_id,game_id,external_key,title,body,excerpt,original_url,published_at,created_at,status,is_demo) VALUES (2,1,'tf2-news','실제 TF2 뉴스','보존할 본문','발췌','https://example.com',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'PUBLISHED',FALSE)");
             }
         }
-        var flyway = Flyway.configure().dataSource(url, "sa", "").load();
+        var flyway = Flyway.configure().dataSource(url, "sa", "").target("5").load();
         flyway.migrate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         try (var connection = DriverManager.getConnection(url, "sa", ""); var sql = connection.createStatement()) {

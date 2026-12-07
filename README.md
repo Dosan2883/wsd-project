@@ -1,5 +1,7 @@
 # GAMELOG — 회원 인증과 Steam 뉴스 자동 수집
 
+[11단계 IsThereAnyDeal 가격·할인 연동](docs/prices.md)을 추가했습니다. 게임 상세에서 기준 국가의 최저가와 할인 정보를 확인하고, 관리자는 수집 관리에서 가격을 갱신할 수 있습니다. 기본값은 비활성이며 서버 환경변수 `ITAD_ENABLED=true`와 `ITAD_API_KEY`를 설정하면 사용할 수 있습니다.
+
 [9단계 IGDB 게임·회사 정보 연동](docs/igdb.md)을 추가했습니다. 기사 게임 배지와 게임 필터에서 게임 상세 화면으로 이동하고, 관리자는 수집 관리에서 등록된 게임의 정보를 동기화할 수 있습니다. `IGDB_ENABLED`는 기본 `false`이며, 활성화하려면 백엔드에 `IGDB_CLIENT_ID`와 `IGDB_CLIENT_SECRET`을 설정합니다. 키가 없어도 게임 상세는 저장된 기본 정보를 표시합니다. 노션 명세 3.7에 따라 이 변경의 테스트·빌드·실호출은 실행하지 않았으며, 개발자가 직접 검증해야 합니다.
 
 [개정 기능별 상세 구현 계획](https://app.notion.com/p/41cbcc84e50e81cc9f17d4c607067235)의 **1단계 회원 인증**, **2단계 Steam 뉴스 수집**, **3단계 공개 뉴스 조회**, **4단계 뉴스 신고와 관리자 처리**, **5단계 댓글과 댓글·사용자 신고**, **6단계 회원 관리와 오조치 복구**, **7단계 좋아요·즐겨찾기·마이페이지**를 구현했습니다. React + TypeScript, Spring Boot + Java 21, Spring Security, JPA, Flyway를 사용합니다.
@@ -88,8 +90,11 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 | GET | `/api/articles?page=&size=&gameId=&q=` | 공개 | 200 공개 글 목록 |
 | GET | `/api/articles/{id}` | 공개 | 200 공개 글 상세 |
 | GET | `/api/games` | 공개 | 200 게임 목록 |
+| GET | `/api/games/{id}/prices?country=KR` | 공개 | 200 게임 가격 캐시 |
 | POST | `/api/admin/ingestions` | 활성 관리자 | 200 즉시 수집 결과 |
 | GET | `/api/admin/ingestions?page=&size=` | 활성 관리자 | 200 수집 이력 |
+| POST | `/api/admin/prices/sync?country=KR` | 활성 관리자 | 200 전체 게임 가격 동기화 결과 |
+| POST | `/api/admin/games/{id}/sync-price?country=KR` | 활성 관리자 | 200 단건 가격 동기화 결과 |
 
 회원은 뉴스 상세에서 댓글을 작성하고 뉴스·댓글·사용자 신고를 제출할 수 있습니다. 관리자는 **신고 관리**에서 뉴스·댓글 숨김, 게임 분류 정정, 사용자 정지 또는 기각을 처리하고, **처리 이력**에서 오조치를 복구합니다. **회원 관리**에서는 이메일·상태로 회원을 찾고 직접 정지하거나 해제할 수 있습니다. API와 시연 순서는 [댓글·신고·복구 가이드](docs/reports.md)를 참고하세요.
 

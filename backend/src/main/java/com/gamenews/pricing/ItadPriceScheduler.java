@@ -1,0 +1,34 @@
+package com.gamenews.pricing;
+
+import com.gamenews.auth.ApiException;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnProperty(prefix = "integration.itad", name = "scheduling-enabled", havingValue = "true", matchIfMissing = true)
+class ItadPriceScheduler {
+    private final ItadProperties properties;
+    private final ItadPriceService service;
+
+    ItadPriceScheduler(ItadProperties properties, ItadPriceService service) {
+        this.properties = properties;
+        this.service = service;
+    }
+
+    @Scheduled(fixedDelayString = "${integration.itad.interval-ms:21600000}", initialDelayString = "${integration.itad.initial-delay-ms:60000}")
+    void sync() {
+        if (!properties.isAvailable()) return;
+        var logger = LoggerFactory.getLogger(getClass());
+        try {
+            var result = service.syncAll(null);
+            logger.info("ITAD 예약 동기화 완료 (전체 {}, 가격 확인 {}, 판매 없음 {}, 미연동 {}, 실패 {})",
+                result.total(), result.available(), result.noListing(), result.unmapped(), result.failed());
+        } catch (ApiException error) {
+            logger.info("ITAD 예약 동기화 건너뜀 ({})", error.code());
+        } catch (RuntimeException error) {
+            logger.warn("ITAD 예약 동기화 실행 실패 ({})", error.getClass().getSimpleName());
+        }
+    }
+}

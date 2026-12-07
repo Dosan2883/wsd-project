@@ -3,9 +3,12 @@ package com.gamenews.articles;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(name = "games")
+// IGDB와 ITAD는 같은 행을 사용하므로 각각 변경한 열만 갱신한다.
+@DynamicUpdate
 public class Game {
     public enum IgdbSyncStatus { PENDING, SYNCED, UNMAPPED, FAILED }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

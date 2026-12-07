@@ -15,7 +15,7 @@ class SteamSchemaMigrationTest {
             statement.executeUpdate("INSERT INTO games(id,name,steam_app_id) VALUES (1,'기존 게임',570)");
             statement.executeUpdate("INSERT INTO articles(source_id,game_id,external_id,title,body,original_url,published_at,created_at,status,is_demo) VALUES (1,1,'18446744073709551615','기존 글','기존 본문','https://example.com',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'HIDDEN',FALSE)");
         }
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("4").load().migrate();
         try (var connection = DriverManager.getConnection(url, "sa", ""); var statement = connection.createStatement();
              var row = statement.executeQuery("SELECT external_key,body,excerpt,status,version,game_id FROM articles")) {
             assertThat(row.next()).isTrue();

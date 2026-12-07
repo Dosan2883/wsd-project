@@ -22,7 +22,8 @@ const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 
 beforeEach(() => {
   sessionStorage.clear()
   window.history.replaceState(null, '', '/#/games/1')
-  vi.stubGlobal('fetch', vi.fn(async () => reply(detail)))
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/prices')
+    ? reply({ enabled: false, gameId: 1, country: 'KR', status: 'UNMAPPED' }) : reply(detail)))
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,8 +31,9 @@ describe('공개 게임 상세', () => {
   it('비회원이 게임 상세 주소를 열고 회사와 연결 뉴스를 조회한다', async () => {
     const view = render(<App />)
     expect(await screen.findByRole('heading', { name: 'Dota 2', level: 1 })).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith('/api/games/1', expect.objectContaining({ method: 'GET', headers: {} }))
+    expect(await screen.findByText('가격 정보 연동이 비활성화되어 있습니다.')).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith('/api/games/1/prices', expect.objectContaining({ method: 'GET', headers: {} }))
     expect(screen.getByRole('heading', { name: '개발사' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '배급사' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Valve ↗' })).toHaveAttribute('rel', 'noopener noreferrer')

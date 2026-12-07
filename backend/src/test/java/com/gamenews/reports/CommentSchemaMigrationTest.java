@@ -17,7 +17,7 @@ class CommentSchemaMigrationTest {
             sql.executeUpdate("INSERT INTO reports(id,reporter_id,target_type,target_id,article_id,reason_code,target_snapshot,status,created_at,resolved_by,resolved_at,resolution_note) VALUES (11,1,'ARTICLE',1,1,'OTHER','{\"title\":\"신고 당시 제목\"}','DISMISSED',CURRENT_TIMESTAMP,2,CURRENT_TIMESTAMP,'기각 사유')");
             sql.executeUpdate("INSERT INTO moderation_actions(id,report_id,actor_id,target_type,target_id,action,reason,before_state,after_state,created_at) VALUES (21,11,2,'ARTICLE',1,'DISMISS','기각 사유','{\"reportStatus\":\"OPEN\"}','{\"reportStatus\":\"DISMISSED\"}',CURRENT_TIMESTAMP)");
         }
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("7").load().migrate();
         try (var connection = DriverManager.getConnection(url, "sa", ""); var sql = connection.createStatement();
              var saved = sql.executeQuery("SELECT r.id,r.target_snapshot,a.id,a.action,a.before_state,a.after_state FROM reports r JOIN moderation_actions a ON a.report_id=r.id")) {
             assertThat(saved.next()).isTrue();

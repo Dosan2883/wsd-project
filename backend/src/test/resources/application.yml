@@ -22,3 +22,7 @@ ingestion:
   steam:
     enabled: false
     scheduling-enabled: false
+integration:
+  itad:
+    enabled: false
+    scheduling-enabled: false
