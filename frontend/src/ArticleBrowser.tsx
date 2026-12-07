@@ -113,6 +113,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const steamGame = games.find(game => String(game.steamAppId) === route.steamAppId)
   const remoteGame = route.steamAppId && !steamGame
   const selectedGame = remoteGame ? `steam-${route.steamAppId}` : (steamGame ? String(steamGame.id) : route.gameId)
+  const selectedGameDetail = steamGame ?? games.find(game => String(game.id) === route.gameId)
   const searched = Boolean(route.q || route.gameId || route.steamAppId)
   const pageMissing = list && list.totalPages > 0 && list.page >= list.totalPages
   return <main className="news-layout">
@@ -129,6 +130,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
           </select>
           <button type="button" className="filter-button" aria-expanded={showSteamGames} aria-controls={showSteamGames ? 'steam-picker' : undefined} onClick={() => setShowSteamGames(value => !value)}>Steam 전체 게임 검색</button>
         </div>
+        {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>선택한 게임 상세 보기 →</a>}
       </div>
     </form>}
     {showSteamGames && !route.id && !route.invalid && <SteamGamePicker onSelect={selectSteamGame} onClose={() => setShowSteamGames(false)} />}
@@ -143,7 +145,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
       <div className="list-summary"><h2>공개된 글 <span>{list.totalElements}</span></h2><span>최신 발행순</span></div>
       {pageMissing ? <div className="news-state"><h2>이 페이지에는 글이 없습니다</h2><a href={listUrl(0)} className="text-button">첫 페이지로</a></div> : list.items.length === 0 ? <div className="news-state"><h2>{route.steamAppId && !route.q ? '이 게임의 뉴스가 아직 없습니다' : searched ? '검색 결과가 없습니다' : '아직 공개된 글이 없습니다'}</h2><p>{searched ? '다른 검색어나 게임을 선택해 보세요.' : '새로운 소식이 준비되면 이곳에 표시됩니다.'}</p>{(searched || route.page > 0) && <a href="#/articles" className="text-button">전체 글 보기</a>}</div> : <div className="article-grid">{list.items.map(article => <article className="article-card" key={article.id}>
         {trustedThumbnail(article.thumbnailUrl) && <img key={article.thumbnailUrl} className="article-thumbnail" src={trustedThumbnail(article.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta"><span className={article.game ? 'game-label' : 'game-label unclassified'}>{article.game?.name ?? '미분류'}</span></div>
+        <div className="article-card-meta">{article.game ? <a className="game-label" href={`#/games/${article.game.id}`}>{article.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
         <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3><p>{article.excerpt}</p><div className="article-card-footer"><span>{article.source.name}</span><time dateTime={article.publishedAt}>{koreanDate(article.publishedAt)}</time></div>
       </article>)}</div>}
       {!pageMissing && list.totalPages > 1 && <nav className="pagination" aria-label="글 목록 페이지">
@@ -156,7 +158,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
       <a href={listUrl(route.page)} className="back-to-list">← 글 목록으로</a>
       <article className="article-detail">
         {trustedThumbnail(detail.thumbnailUrl) && <img key={detail.thumbnailUrl} className="detail-thumbnail" src={trustedThumbnail(detail.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta"><span className={detail.game ? 'game-label' : 'game-label unclassified'}>{detail.game?.name ?? '미분류'}</span></div>
+        <div className="article-card-meta">{detail.game ? <a className="game-label" href={`#/games/${detail.game.id}`}>{detail.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
         <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{koreanDate(detail.publishedAt)} (한국 시간)</time></div>
         <div className="article-body">{detail.body}</div>
         {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">원문 보기 ↗</a>}

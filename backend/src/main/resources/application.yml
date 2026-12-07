@@ -30,3 +30,12 @@ ingestion:
     max-retries: 2
     interval-ms: 1800000
     initial-delay-ms: 10000
+integration:
+  igdb:
+    enabled: ${IGDB_ENABLED:false}
+    client-id: ${IGDB_CLIENT_ID:}
+    client-secret: ${IGDB_CLIENT_SECRET:}
+    timeout-ms: 10000
+    max-retries: 2
+    min-interval-ms: 280
+    stale-hours: 168

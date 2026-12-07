@@ -161,6 +161,47 @@
 .bookmark-excerpt { font-size: 13px; color: #52634c; line-height: 1.7; margin: 0 0 10px; }
 .bookmark-unavailable { font-size: 14px; color: #52634c; line-height: 1.7; margin: 0 0 14px; }
 .bookmark-footer { border-top: 1px solid #edf0e7; margin-top: 16px; padding-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.game-label[href]:hover, .game-company-group a:hover, .game-news-list h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.selected-game-link { display: inline-block; margin-top: 10px; }
+.game-detail-layout { max-width: 1000px; margin-inline: auto; }
+.game-detail-card { background: #fff; border: 1px solid #e4e6dd; border-radius: 14px; padding: 32px; }
+.game-detail-header { display: flex; gap: 30px; align-items: flex-start; }
+.game-cover { width: 190px; height: 253px; flex-shrink: 0; object-fit: cover; border-radius: 10px; background: #e6ecdc; }
+.game-cover-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #687f54; font-size: 12px; gap: 12px; }
+.game-cover-placeholder > span:first-child { font-size: 64px; font-weight: 800; letter-spacing: -5px; }
+.game-detail-heading { min-width: 0; flex: 1; }
+.game-detail-heading h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.4; margin: 16px 0 20px; letter-spacing: -1.3px; overflow-wrap: anywhere; }
+.game-external-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.game-updated { font-size: 11px; color: #78876a; margin-top: 20px; line-height: 1.8; }
+.game-metadata { margin: 30px 0; font-size: 13px; }
+.game-metadata > div { display: flex; align-items: baseline; gap: 20px; border-top: 1px solid #e9ede2; padding: 16px 0; }
+.game-metadata > div:last-child { border-bottom: 1px solid #e9ede2; }
+.game-metadata dt { flex-shrink: 0; width: 60px; color: #758665; font-weight: 600; }
+.game-metadata dd { margin: 0; display: flex; flex-wrap: wrap; gap: 7px; line-height: 1.8; }
+.game-summary h2 { font-size: 21px; }
+.game-summary > p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; font-size: 14px; color: #56614c; }
+.game-companies { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; border-top: 1px solid #e9ede2; margin-top: 28px; padding-top: 10px; }
+.game-company-group { min-width: 0; overflow-wrap: anywhere; }
+.game-company-group h3 { font-size: 15px; }
+.game-company-group p, .game-company-group li { font-size: 13px; line-height: 1.9; color: #56614c; }
+.game-company-group ul { list-style: none; margin: 0; padding: 0; }
+.game-latest-news { margin-top: 36px; }
+.game-news-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.game-news-list li { background: #fff; border: 1px solid #e4e6dd; border-radius: 10px; padding: 22px; overflow-wrap: anywhere; }
+.game-news-list h3 { font-size: 17px; line-height: 1.6; margin: 0 0 10px; }
+.game-news-list p { font-size: 13px; line-height: 1.8; color: #75826b; margin: 0 0 16px; }
+.game-news-list li > div { display: flex; justify-content: space-between; gap: 12px; font-size: 10px; color: #7c8a71; }
+.igdb-sync-section { border-top: 1px solid #dce2d2; margin-top: 38px; padding-top: 30px; }
+.igdb-sync-section .notice p { margin: 0; }
+.igdb-sync-section .notice a { text-decoration: underline; }
+@media (max-width: 720px) {
+  .game-detail-card { padding: 24px 20px; }
+  .game-detail-header { flex-direction: column; gap: 24px; }
+  .game-cover { width: 135px; height: 180px; }
+  .game-detail-heading { width: 100%; }
+  .game-metadata > div { gap: 12px; }
+  .game-latest-news .list-summary { align-items: flex-start; gap: 12px; }
+}
 @media (max-width: 560px) {
   .bookmark-content { flex-direction: column; }
   .bookmark-thumbnail { width: 100%; height: 150px; }

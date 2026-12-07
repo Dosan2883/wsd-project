@@ -17,6 +17,15 @@ export function trustedThumbnail(value?: string | null) {
     const host = url.hostname.toLowerCase()
     const allowed = host === 'steamstatic.com' || host.endsWith('.steamstatic.com')
       || host === 'steamusercontent.com' || host.endsWith('.steamusercontent.com') || host === 'steamcdn-a.akamaihd.net'
+      || host === 'images.igdb.com'
     return allowed && url.protocol === 'https:' && !url.username && !url.password ? url.href : null
+  } catch { return null }
+}
+
+export function safeHttpsLink(value?: string | null) {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null
   } catch { return null }
 }

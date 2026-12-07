@@ -9,11 +9,13 @@ import IngestionPanel from './IngestionPanel'
 import { ModerationHistory, MyReports, ReportInbox } from './ReportCenter'
 import UserManagement from './UserManagement'
 import BookmarkList from './BookmarkList'
+import GameDetailPage from './GameDetailPage'
 
-type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
+type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
+  if (path === 'games' || path.startsWith('games/')) return 'game-detail'
   return ['login', 'signup', 'account', 'admin', 'ingestions', 'my-reports', 'reports', 'moderation-actions', 'users', 'my-page'].includes(path) ? path as Page : 'articles'
 }
 
@@ -32,7 +34,7 @@ export default function App() {
   const [adminMessage, setAdminMessage] = useState('')
   const requestRef = useRef<AbortController | null>(null)
 
-  const navigate = useCallback((next: Page) => {
+  const navigate = useCallback((next: Exclude<Page, 'game-detail'>) => {
     requestRef.current?.abort()
     setPending(false)
     setPage(next)
@@ -47,7 +49,7 @@ export default function App() {
     forgetSession()
     setSession(null)
     setSuspension(null)
-    if (!keepArticleRoute || initialPage() !== 'articles') navigate('login')
+    if (!keepArticleRoute || !['articles', 'game-detail'].includes(initialPage())) navigate('login')
     setNotice(message)
   }, [navigate])
 
@@ -193,8 +195,8 @@ export default function App() {
       </nav>}
     </header>
     {suspension && <section className="suspension-banner" role="alert" aria-label="계정 정지 안내"><h2>계정 이용이 정지되었습니다</h2><dl><div><dt>정지 사유</dt><dd>{suspension.reason}</dd></div><div><dt>정지 일시</dt><dd>{suspension.suspendedAt && Number.isFinite(Date.parse(suspension.suspendedAt)) ? `${koreanDate(suspension.suspendedAt)} (한국 시간)` : '과거 정지 일시가 등록되어 있지 않습니다.'}</dd></div></dl></section>}
-    {!restoring && page === 'articles' && notice && <p className="notice" role="status">{notice}</p>}
-    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
+    {!restoring && (page === 'articles' || page === 'game-detail') && notice && <p className="notice" role="status">{notice}</p>}
+    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
       <aside className="intro">
         <span className="eyebrow">YOUR NEXT CHAPTER</span>
         <h1>좋아하는 게임의<br />다음 이야기를<br /><span>함께 만나세요.</span></h1>

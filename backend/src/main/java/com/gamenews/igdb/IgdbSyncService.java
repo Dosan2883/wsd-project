@@ -1,0 +1,158 @@
+package com.gamenews.igdb;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenews.articles.*;
+import com.gamenews.auth.ApiException;
+import java.net.URI;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.*;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Service
+public class IgdbSyncService {
+    public record SyncError(long gameId, String message) {}
+    public record Result(int total, int synced, int unmapped, int failed, List<SyncError> errors) {}
+    private record Target(long id, long steamAppId) {}
+    private static final String FETCH_ERROR = "IGDB 정보를 가져오지 못했습니다. 잠시 후 다시 동기화해 주세요.";
+    private static final String SAVE_ERROR = "IGDB 정보 저장에 실패했습니다. 기존 정보는 유지됩니다.";
+
+    private final GameRepository games;
+    private final CompanyRepository companies;
+    private final GameCompanyRepository relations;
+    private final IgdbGateway gateway;
+    private final ObjectMapper json;
+    private final TransactionTemplate read;
+    private final TransactionTemplate write;
+    private final AtomicBoolean running = new AtomicBoolean();
+
+    public IgdbSyncService(GameRepository games, CompanyRepository companies, GameCompanyRepository relations,
+                           IgdbGateway gateway, ObjectMapper json, PlatformTransactionManager transactions) {
+        this.games = games; this.companies = companies; this.relations = relations;
+        this.gateway = gateway; this.json = json;
+        read = new TransactionTemplate(transactions); read.setReadOnly(true);
+        read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        write = new TransactionTemplate(transactions);
+        write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Result syncAll() { return sync(null); }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Result syncOne(long id) { return sync(id); }
+
+    private Result sync(Long id) {
+        List<Target> targets = read.execute(status -> {
+            List<Game> selected = id == null ? games.findAll(Sort.by("id")) : List.of(games.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "게임을 찾을 수 없습니다.")));
+            return selected.stream().map(g -> new Target(g.getId(), g.getSteamAppId())).toList();
+        });
+        if (!gateway.available()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "IGDB_DISABLED", "IGDB 연동이 비활성화되어 있거나 서버 인증 정보가 설정되지 않았습니다.");
+        if (!running.compareAndSet(false, true)) throw new ApiException(HttpStatus.CONFLICT, "IGDB_SYNC_RUNNING", "이미 IGDB 게임 정보를 동기화 중입니다.");
+        try {
+            int synced = 0, unmapped = 0, failed = 0;
+            var errors = new ArrayList<SyncError>();
+            for (int from = 0; from < targets.size(); from += 20) {
+                var batch = targets.subList(from, Math.min(from + 20, targets.size()));
+                Map<Long, IgdbGateway.Metadata> data;
+                try {
+                    // HTTP·토큰 발급은 트랜잭션이 없는 구간에서만 수행한다.
+                    data = gateway.fetch(batch.stream().map(Target::steamAppId).toList());
+                    if (data == null) throw new IllegalStateException();
+                } catch (RuntimeException error) {
+                    for (var target : batch) { recordFailure(target, FETCH_ERROR); errors.add(new SyncError(target.id(), FETCH_ERROR)); failed++; }
+                    continue;
+                }
+                var duplicateIds = new HashSet<Long>();
+                var seen = new HashSet<Long>();
+                for (var target : batch) {
+                    var metadata = data.get(target.steamAppId());
+                    if (metadata != null && !seen.add(metadata.igdbId())) duplicateIds.add(metadata.igdbId());
+                }
+                for (var target : batch) {
+                    try {
+                        var metadata = data.get(target.steamAppId());
+                        if (metadata == null || duplicateIds.contains(metadata.igdbId())) {
+                            write.executeWithoutResult(status -> game(target.id()).markIgdbUnmapped()); unmapped++;
+                        } else {
+                            boolean saved = Boolean.TRUE.equals(write.execute(status -> save(target, metadata)));
+                            if (saved) synced++; else unmapped++;
+                        }
+                    } catch (RuntimeException error) {
+                        recordFailure(target, SAVE_ERROR); errors.add(new SyncError(target.id(), SAVE_ERROR)); failed++;
+                    }
+                }
+            }
+            return new Result(targets.size(), synced, unmapped, failed, List.copyOf(errors));
+        } finally { running.set(false); }
+    }
+
+    private Game game(long id) { return games.findById(id).orElseThrow(); }
+
+    private boolean save(Target target, IgdbGateway.Metadata metadata) {
+        if (metadata.igdbId() <= 0) throw new IllegalArgumentException();
+        var game = game(target.id());
+        var mapped = games.findByIgdbId(metadata.igdbId());
+        if (mapped.isPresent() && !mapped.get().getId().equals(game.getId())) { game.markIgdbUnmapped(); return false; }
+        Instant now = Instant.now();
+        game.syncIgdb(metadata.igdbId(), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
+            names(metadata.genres()), names(metadata.platforms()), safeUrl(metadata.officialUrl()), now);
+
+        // 같은 회사가 여러 역할로 반환되면 하나의 관계 행에 역할을 합친다.
+        var unique = new LinkedHashMap<Long, IgdbGateway.CompanyData>();
+        if (metadata.companies() != null) for (var item : metadata.companies()) {
+            if (item == null || item.igdbCompanyId() <= 0 || clean(item.name(), 200) == null) continue;
+            unique.merge(item.igdbCompanyId(), item, (a, b) -> new IgdbGateway.CompanyData(a.igdbCompanyId(), a.name(),
+                a.description() != null ? a.description() : b.description(), a.websiteUrl() != null ? a.websiteUrl() : b.websiteUrl(),
+                a.developer() || b.developer(), a.publisher() || b.publisher(), a.supporting() || b.supporting()));
+        }
+        relations.deleteForGame(game.getId());
+        for (var item : unique.values()) {
+            var company = companies.findByIgdbCompanyId(item.igdbCompanyId()).orElseGet(() -> new Company(item.igdbCompanyId()));
+            company.update(clean(item.name(), 200), clean(item.description(), 20000), safeUrl(item.websiteUrl()), now);
+            company = companies.saveAndFlush(company);
+            relations.save(new GameCompany(game, company, item.developer(), item.publisher(), item.supporting()));
+        }
+        games.flush(); relations.flush();
+        return true;
+    }
+
+    private void recordFailure(Target target, String message) {
+        // 외부 예외의 본문·메시지를 저장하거나 로그에 남기지 않는다.
+        write.executeWithoutResult(status -> games.findById(target.id()).ifPresent(game -> game.markIgdbFailed(message)));
+    }
+
+    private String names(List<String> values) {
+        var kept = new ArrayList<String>();
+        if (values != null) for (String value : values) {
+            String name = clean(value, 200);
+            if (name == null || kept.contains(name)) continue;
+            kept.add(name);
+            if (encode(kept).length() > 500) { kept.removeLast(); break; }
+        }
+        return encode(kept);
+    }
+    private String encode(List<String> values) {
+        try { return json.writeValueAsString(values); }
+        catch (JsonProcessingException error) { throw new IllegalArgumentException("목록을 저장할 수 없습니다."); }
+    }
+    static String clean(String value, int max) {
+        return value == null || value.isBlank() ? null : TextExcerpt.limit(value.strip(), max);
+    }
+    static String coverId(String value) { return value != null && value.matches("[A-Za-z0-9_-]{1,120}") ? value : null; }
+    static String safeUrl(String value) {
+        if (value == null || value.length() > 2048) return null;
+        try {
+            var uri = URI.create(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null ? value : null;
+        } catch (IllegalArgumentException error) { return null; }
+    }
+}

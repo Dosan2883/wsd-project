@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { koreanDate } from './articles'
+import IgdbSyncPanel from './IgdbSyncPanel'
 
 export type IngestionRun = {
   id: number; source: string; trigger: 'MANUAL' | 'SCHEDULED'; status: 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -76,5 +77,6 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     {history && history.items.length === 0 && <p className="news-state">아직 수집 이력이 없습니다. 지금 수집하거나 예약 실행을 기다려 주세요.</p>}
     {history && history.items.length > 0 && <div className="ingestion-table-wrapper"><table className="ingestion-table"><caption>Steam 수집 실행 이력</caption><thead><tr><th>실행</th><th>시각 (한국 시간)</th><th>방식</th><th>상태</th><th>수신</th><th>신규</th><th>중복</th><th>실패</th><th>오류 요약</th></tr></thead><tbody>{history.items.map(run => <tr key={run.id}><td>#{run.id}</td><td><time dateTime={run.startedAt}>{koreanDate(run.startedAt)}</time><br /><span>{run.finishedAt ? `${koreanDate(run.finishedAt)} 종료` : '진행 중'}</span></td><td>{run.trigger === 'MANUAL' ? '즉시 실행' : '예약 실행'}</td><td><span className={`ingestion-status ${run.status.toLowerCase()}`}>{labels[run.status]}</span></td><td>{run.fetchedCount}</td><td>{run.savedCount}</td><td>{run.duplicateCount}</td><td>{run.failedCount}</td><td className="ingestion-error">{run.errorSummary ?? '—'}</td></tr>)}</tbody></table></div>}
     {history && history.totalPages > 1 && <nav className="pagination" aria-label="수집 이력 페이지"><button className="filter-button" disabled={page === 0 || loading} onClick={() => setPage(value => value - 1)}>이전</button><span>{page + 1} / {history.totalPages}</span><button className="filter-button" disabled={page + 1 >= history.totalPages || loading} onClick={() => setPage(value => value + 1)}>다음</button></nav>}
+    <IgdbSyncPanel token={token} onAuthFailure={onAuthFailure} />
   </main>
 }
