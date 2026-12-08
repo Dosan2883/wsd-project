@@ -1,7 +1,5 @@
 package com.gamenews.sync;
 
-import com.gamenews.articles.Article;
-import com.gamenews.articles.ArticleRepository;
 import com.gamenews.auth.ApiException;
 import com.gamenews.igdb.IgdbSyncService;
 import com.gamenews.ingestion.IngestionRun;
@@ -52,7 +50,6 @@ public class StartupSyncOrchestrator {
     private final SteamProperties steamProperties;
     private final SteamCatalog catalog;
     private final SteamIngestionService steam;
-    private final ArticleRepository articles;
     private final IgdbSyncService igdb;
     private final ItadPriceService itad;
 
@@ -63,13 +60,12 @@ public class StartupSyncOrchestrator {
 
     public StartupSyncOrchestrator(SyncPipelineProperties properties, @Qualifier("syncTaskExecutor") Executor executor,
                                    SteamProperties steamProperties, SteamCatalog catalog, SteamIngestionService steam,
-                                   ArticleRepository articles, IgdbSyncService igdb, ItadPriceService itad) {
+                                   IgdbSyncService igdb, ItadPriceService itad) {
         this.properties = properties;
         this.executor = executor;
         this.steamProperties = steamProperties;
         this.catalog = catalog;
         this.steam = steam;
-        this.articles = articles;
         this.igdb = igdb;
         this.itad = itad;
         snapshot = new Snapshot(PipelineStatus.IDLE, null, null, null, 0, properties.startupNewsTargetCount(), Map.of());
@@ -135,8 +131,12 @@ public class StartupSyncOrchestrator {
     private void execute(PipelineRun run) {
         boolean collectSteam = steamProperties.isEnabled();
         run.stage(PipelineStatus.DISCOVERING_GAMES, collectSteam, () -> {
-            catalog.prepare();
-            return StageSummary.fromCounts(catalog.allGames().size(), 0);
+            if (!catalog.source().isActive()) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SOURCE_DISABLED", "Steam 출처가 비활성화되어 있습니다.");
+            }
+            int registered = catalog.ensureCatalogPool(properties.catalogTargetGames());
+            var outcome = registered >= properties.catalogTargetGames() ? StageOutcome.COMPLETED : StageOutcome.PARTIAL;
+            return new StageSummary(outcome, registered, 0);
         });
         run.stage(PipelineStatus.COLLECTING_NEWS, collectSteam, () -> collectNews(run));
         run.stage(PipelineStatus.SYNCING_GAME_DETAILS, properties.includeGameDetails(), () -> {
@@ -151,12 +151,16 @@ public class StartupSyncOrchestrator {
     }
 
     private StageSummary collectNews(PipelineRun run) {
-        long before = articles.countByStatus(Article.Status.PUBLISHED);
-        run.updateNewsCount(before);
         var trigger = run.trigger == Trigger.MANUAL ? IngestionRun.Trigger.MANUAL : IngestionRun.Trigger.SCHEDULED;
-        var result = steam.collect(trigger, savedCount -> run.updateNewsCount(before + savedCount));
-        run.updateNewsCount(articles.countByStatus(Article.Status.PUBLISHED));
-        return StageSummary.fromCounts(result.savedCount() + result.duplicateCount(), result.failedCount());
+        var collected = steam.collectUpTo(trigger, properties.startupNewsTargetCount(), run::updateNewsCount);
+        run.updateNewsCount(collected.publishedCount());
+        var result = collected.run();
+        var outcome = switch (result.status()) {
+            case SUCCESS -> StageOutcome.COMPLETED;
+            case PARTIAL -> StageOutcome.PARTIAL;
+            case FAILED, RUNNING -> StageOutcome.FAILED;
+        };
+        return new StageSummary(outcome, result.savedCount() + result.duplicateCount(), result.failedCount());
     }
 
     private final class PipelineRun {

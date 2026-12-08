@@ -9,10 +9,11 @@ import com.gamenews.ingestion.SteamIngestionService;
 import com.gamenews.pricing.ItadPriceService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -37,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:startup-sync-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-    "ingestion.steam.enabled=true"
+    "ingestion.steam.enabled=true", "sync.pipeline.catalog-target-games=5"
 })
 @AutoConfigureMockMvc
 class StartupSyncIntegrationTest {
@@ -79,15 +80,16 @@ class StartupSyncIntegrationTest {
         String admin = createToken("sync-active-admin@example.com", UserAccount.Role.ADMIN);
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(steam.collect(eq(IngestionRun.Trigger.MANUAL), any(IntConsumer.class))).thenAnswer(invocation -> {
-            IntConsumer progress = invocation.getArgument(1);
+        when(steam.collectUpTo(eq(IngestionRun.Trigger.MANUAL), eq(500), any(LongConsumer.class))).thenAnswer(invocation -> {
+            LongConsumer progress = invocation.getArgument(2);
             progress.accept(7);
             entered.countDown();
             if (!release.await(20, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("뉴스 수집 재개 대기 시간이 초과되었습니다.");
             }
-            return new SteamIngestionService.RunView(1L, "Steam", IngestionRun.Trigger.MANUAL,
+            var run = new SteamIngestionService.RunView(1L, "Steam", IngestionRun.Trigger.MANUAL,
                 IngestionRun.Status.SUCCESS, Instant.now(), Instant.now(), 7, 7, 0, 0, null);
+            return new SteamIngestionService.TargetResult(run, Set.of(1L), 0L);
         });
         when(igdb.syncAll()).thenThrow(new IllegalStateException("외부 오류 상세"));
         when(itad.syncAll(null)).thenReturn(new ItadPriceService.SyncResult(1, 1, 0, 0, 0));
@@ -117,7 +119,7 @@ class StartupSyncIntegrationTest {
                 .andExpect(jsonPath("$.errorSummary").doesNotExist())
                 .andExpect(jsonPath("$.stages").doesNotExist()));
         var order = inOrder(steam, igdb, itad);
-        order.verify(steam).collect(eq(IngestionRun.Trigger.MANUAL), any(IntConsumer.class));
+        order.verify(steam).collectUpTo(eq(IngestionRun.Trigger.MANUAL), eq(500), any(LongConsumer.class));
         order.verify(igdb).syncAll();
         order.verify(itad).syncAll(null);
     }

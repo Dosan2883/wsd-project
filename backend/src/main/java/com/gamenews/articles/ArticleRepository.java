@@ -1,10 +1,12 @@
 package com.gamenews.articles;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ArticleRepository extends JpaRepository<Article, Long> {
     Optional<Article> findBySourceIdAndExternalId(Long sourceId, String externalId);
@@ -18,6 +20,25 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Article a where a.id = :id")
     Optional<Article> findForModeration(@Param("id") long id);
+
+    @Query("""
+        select a from Article a where a.source.id = :sourceId and a.id > :afterId
+          and (locate('[', a.body) > 0 or locate('[', a.excerpt) > 0
+            or locate(:escapedClose, a.body) > 0 or locate(:escapedClose, a.excerpt) > 0
+            or locate('{STEAM_CLAN_', upper(a.body)) > 0 or locate('{STEAM_CLAN_', upper(a.excerpt)) > 0)
+        order by a.id
+        """)
+    List<Article> findSteamContentCandidates(@Param("sourceId") long sourceId, @Param("afterId") long afterId,
+                                             @Param("escapedClose") String escapedClose, Pageable pageable);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        update Article a set a.body = :body, a.excerpt = :excerpt, a.thumbnailUrl = :thumbnailUrl, a.version = a.version + 1
+        where a.id = :id and a.version = :version
+        """)
+    int updateCleanedContent(@Param("id") long id, @Param("version") long version, @Param("body") String body,
+                             @Param("excerpt") String excerpt, @Param("thumbnailUrl") String thumbnailUrl);
 
     @EntityGraph(attributePaths = {"source", "game"})
     @Query("""

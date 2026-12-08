@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -35,10 +36,39 @@ class SteamNewsClientTest {
     }
     @Test void 일시적오류는재시도하고필요한조회인자를보낸다() {
         server.createContext("/news", exchange -> {
-            assertThat(exchange.getRequestURI().getQuery()).contains("appid=570", "count=5", "maxlength=0", "feeds=steam_community_announcements");
+            assertThat(exchange.getRequestURI().getQuery())
+                .contains("appid=570", "count=5", "maxlength=0", "feeds=steam_community_announcements")
+                .doesNotContain("enddate=");
             respond(exchange, calls.incrementAndGet() == 1 ? 503 : 200, VALID);
         }); server.start();
         assertThat(client().fetch(570)).isEmpty(); assertThat(calls).hasValue(2); assertThat(pauses).containsExactly(250L);
+    }
+    @Test void 페이지요청은지정건수와종료시각을보낸다() {
+        var query = new AtomicReference<String>();
+        server.createContext("/news", exchange -> {
+            query.set(exchange.getRequestURI().getQuery());
+            respond(exchange, 200, VALID);
+        });
+        server.start();
+
+        assertThat(client().fetch(570, 40, 1_765_000_000L)).isEmpty();
+        assertThat(query.get().split("&")).containsExactlyInAnyOrder(
+            "appid=570", "count=40", "maxlength=0", "feeds=steam_community_announcements",
+            "format=json", "enddate=1765000000");
+    }
+    @Test void 범위를벗어난건수와종료시각은요청전에거절한다() {
+        var client = client();
+        assertThatThrownBy(() -> client.fetch(570, 0, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.fetch(570, 101, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.fetch(570, 20, 0L)).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void 페이지응답도뉴스백건을초과하면거절한다() {
+        String tooManyItems = VALID.replace("[]", "[" + "{},".repeat(100) + "{}]");
+        server.createContext("/news", exchange -> respond(exchange, 200, tooManyItems));
+        server.start();
+
+        assertThatThrownBy(() -> client().fetch(570, 100, 1_765_000_000L))
+            .isInstanceOf(SteamNewsClient.FetchException.class).hasMessageContaining("항목 수가 상한");
     }
     @Test void 인증오류는반복호출하지않는다() {
         server.createContext("/news", exchange -> { calls.incrementAndGet(); respond(exchange, 403, "거절"); }); server.start();

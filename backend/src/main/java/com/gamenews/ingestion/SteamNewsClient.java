@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class SteamNewsClient implements SteamGateway {
     public static final URI ENDPOINT = URI.create("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/");
+    private static final int MAX_NEWS_COUNT = 100;
     public static class FetchException extends RuntimeException {
         public FetchException(String message) { super(message); }
     }
@@ -35,17 +36,28 @@ public class SteamNewsClient implements SteamGateway {
     }
 
     @Override public List<JsonNode> fetch(long appId) {
-        return fetch(appId, properties.getTimeoutMs(), properties.getMaxRetries());
+        return fetch(appId, properties.getCount(), null);
+    }
+
+    @Override public List<JsonNode> fetch(long appId, int count, Long endDateEpochSeconds) {
+        return fetch(appId, count, endDateEpochSeconds, properties.getTimeoutMs(), properties.getMaxRetries());
     }
 
     @Override public List<JsonNode> fetchOnDemand(long appId) {
-        return fetch(appId, Math.min(properties.getTimeoutMs(), 5000), 0);
+        return fetch(appId, properties.getCount(), null, Math.min(properties.getTimeoutMs(), 5000), 0);
     }
 
-    private List<JsonNode> fetch(long appId, int timeoutMs, int maxRetries) {
+    private List<JsonNode> fetch(long appId, int count, Long endDateEpochSeconds, int timeoutMs, int maxRetries) {
+        if (count < 1 || count > MAX_NEWS_COUNT) {
+            throw new IllegalArgumentException("Steam 뉴스 요청 건수는 1~100건이어야 합니다.");
+        }
+        if (endDateEpochSeconds != null && endDateEpochSeconds <= 0) {
+            throw new IllegalArgumentException("Steam 뉴스 조회 종료 시각은 양의 유닉스 초여야 합니다.");
+        }
         if (Instant.now().isBefore(retryNotBefore)) throw new FetchException("Steam 요청 제한 안내에 따라 " + retryNotBefore + " 이후 재시도합니다.");
-        URI uri = URI.create(endpoint + "?appid=" + appId + "&count=" + properties.getCount()
-            + "&maxlength=0&feeds=steam_community_announcements&format=json");
+        String endDateQuery = endDateEpochSeconds == null ? "" : "&enddate=" + endDateEpochSeconds;
+        URI uri = URI.create(endpoint + "?appid=" + appId + "&count=" + count
+            + "&maxlength=0&feeds=steam_community_announcements&format=json" + endDateQuery);
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
             var request = HttpRequest.newBuilder(uri).timeout(Duration.ofMillis(timeoutMs))
                 .header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
@@ -66,11 +78,14 @@ public class SteamNewsClient implements SteamGateway {
                     JsonNode parsed = json.readTree(response.body());
                     if (parsed == null) throw new FetchException("Steam 응답 JSON이 비어 있습니다.");
                     JsonNode root = parsed.path("appnews");
-                    if (!root.path("appid").canConvertToLong() || root.path("appid").asLong() != appId || !root.path("newsitems").isArray()) {
+                    JsonNode newsItems = root.path("newsitems");
+                    if (!root.path("appid").canConvertToLong() || root.path("appid").asLong() != appId || !newsItems.isArray()) {
                         throw new FetchException("Steam 응답의 게임 번호 또는 뉴스 목록 형식이 올바르지 않습니다.");
                     }
-                    if (root.path("newsitems").size() > 100) throw new FetchException("Steam 응답의 항목 수가 상한을 초과했습니다.");
-                    var items = new ArrayList<JsonNode>(); root.path("newsitems").forEach(items::add);
+                    if (newsItems.size() > Math.max(MAX_NEWS_COUNT, count)) {
+                        throw new FetchException("Steam 응답의 항목 수가 상한을 초과했습니다.");
+                    }
+                    var items = new ArrayList<JsonNode>(); newsItems.forEach(items::add);
                     return items;
                 } catch (java.io.IOException error) {
                     throw new FetchException("Steam 응답 JSON을 읽을 수 없습니다.");

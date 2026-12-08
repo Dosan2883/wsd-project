@@ -34,12 +34,17 @@ class SteamStoreSearchTest {
         server.start();
         try {
             var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/search/results/");
-            var page = new SteamStoreSearch(mapper, endpoint).search("Terraria & 친구들", 1);
+            var client = new SteamStoreSearch(mapper, endpoint);
+            var page = client.search("Terraria & 친구들", 1);
             assertThat(page.page()).isEqualTo(1);
             assertThat(page.totalElements()).isEqualTo(51);
             assertThat(page.hasNext()).isTrue();
             assertThat(page.items()).containsExactly(new SteamStoreSearch.StoreGame(105600, "Terraria & 친구들"));
             assertThat(query.get()).contains("category1=998", "start=25", "count=25", "term=Terraria+%26+");
+            assertThat(query.get()).doesNotContain("filter=topsellers");
+
+            client.search("", 0);
+            assertThat(query.get()).contains("start=0", "count=25", "term=&filter=topsellers");
         } finally {
             server.stop(0);
         }

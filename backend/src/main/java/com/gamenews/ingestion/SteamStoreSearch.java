@@ -49,8 +49,9 @@ public class SteamStoreSearch {
         try {
             int start = page * PAGE_SIZE;
             String term = URLEncoder.encode(query.strip(), StandardCharsets.UTF_8);
+            String order = term.isEmpty() ? "&filter=topsellers" : "";
             var uri = URI.create(endpoint + "?category1=998&infinite=1&cc=kr&l=koreana&start="
-                + start + "&count=" + PAGE_SIZE + "&term=" + term);
+                + start + "&count=" + PAGE_SIZE + "&term=" + term + order);
             var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Accept", "application/json").build();
             var future = http.sendAsync(request, info -> new SteamResponseBody(1024 * 1024));
             try {

@@ -59,7 +59,11 @@ class IngestionIntegrationTest {
     }
 
     JsonNode announcement(long appId) {
-        return json.createObjectNode().put("appid", appId).put("gid", "20261119001").put("date", 1795000000)
+        return announcement(appId, "20261119001", 1795000000);
+    }
+
+    JsonNode announcement(long appId, String gid, long publishedEpochSeconds) {
+        return json.createObjectNode().put("appid", appId).put("gid", gid).put("date", publishedEpochSeconds)
             .put("title", "선택한 게임 업데이트").put("contents", "[b]새 소식[/b]")
             .put("feedname", "steam_community_announcements").put("url", "https://store.steampowered.com/news/app/" + appId);
     }
@@ -80,6 +84,82 @@ class IngestionIntegrationTest {
         assertThat(articles.count()).isEqualTo(25); assertThat(runs.count()).isEqualTo(2);
         assertThat(articles.findAll()).allMatch(article -> article.getStatus() == Article.Status.PUBLISHED && !article.isDemo());
         assertThat(articles.findAll()).anyMatch(article -> article.getThumbnailUrl() != null);
+    }
+
+    @Test void 모든게임의최신페이지를확인한뒤과거뉴스로목표건수를채운다() {
+        long newest = 1_795_000_000L;
+        long firstAppId = SteamCatalog.GAMES.getFirst().appId();
+        for (var seed : SteamCatalog.GAMES) {
+            long appId = seed.appId();
+            when(client.fetch(appId, 10, null)).thenReturn(List.of(announcement(appId, appId + "1", newest)));
+        }
+        var olderNews = new ArrayList<JsonNode>();
+        for (int index = 0; index < 5; index++) {
+            olderNews.add(announcement(firstAppId, Long.toString(firstAppId * 10 + index + 2), newest - index - 1));
+        }
+        when(client.fetch(firstAppId, 10, newest - 1)).thenReturn(olderNews);
+
+        var progress = new ArrayList<Long>();
+        var first = service.collectUpTo(IngestionRun.Trigger.MANUAL, 10, progress::add);
+
+        assertThat(first.run().status()).isEqualTo(IngestionRun.Status.SUCCESS);
+        assertThat(first.run().savedCount()).isEqualTo(10);
+        assertThat(first.publishedCount()).isEqualTo(10);
+        assertThat(first.collectedGameIds()).containsExactlyInAnyOrderElementsOf(catalog.allGames().stream().map(Game::getId).toList());
+        assertThat(progress).containsSubsequence(0L, 5L, 10L);
+        var order = inOrder(client);
+        for (var seed : SteamCatalog.GAMES) order.verify(client).fetch(seed.appId(), 10, null);
+        order.verify(client).fetch(firstAppId, 10, newest - 1);
+
+        clearInvocations(client);
+        var scheduled = service.collectUpTo(IngestionRun.Trigger.SCHEDULED, 10);
+
+        assertThat(scheduled.run().savedCount()).isZero();
+        assertThat(scheduled.run().duplicateCount()).isEqualTo(5);
+        assertThat(scheduled.publishedCount()).isEqualTo(10);
+        verify(client, times(5)).fetch(anyLong(), eq(10), isNull());
+        verifyNoMoreInteractions(client);
+    }
+
+    @Test void 기존Steam본문재정제는숨김과게임분류를보존하고다른출처에영향이없다() {
+        var steam = catalog.source();
+        var otherSource = sources.saveAndFlush(new Source("other-news", "다른 뉴스 출처"));
+        var originalGame = catalog.game(570);
+        var correctedGame = catalog.game(730);
+        String gid = "20261119001";
+        String legacyBody = "[img src=\"{STEAM_CLAN_LOC_IMAGE}/42/patch.png\"] [video id=\"123\"][/video] [/*] 공지 본문";
+        String url = "https://store.steampowered.com/news/app/570";
+        var publishedAt = Instant.ofEpochSecond(1_795_000_000L);
+
+        var steamId = articleStore.store(new ArticleStore.Draft(steam.getId(), originalGame.getId(), gid,
+            "기존 Steam 공지", legacyBody, url, publishedAt, false)).id();
+        var otherId = articleStore.store(new ArticleStore.Draft(otherSource.getId(), originalGame.getId(), gid,
+            "다른 출처의 공지", legacyBody, url, publishedAt, false)).id();
+        var hidden = articles.findById(steamId).orElseThrow();
+        hidden.setStatus(Article.Status.HIDDEN);
+        hidden.setGame(correctedGame);
+        long version = articles.saveAndFlush(hidden).getVersion();
+        var otherBefore = articles.findById(otherId).orElseThrow();
+        doReturn(List.of()).when(client).fetch(anyLong(), anyInt(), nullable(Long.class));
+        when(client.fetch(570, 10, null)).thenReturn(List.of(announcement(570, gid, 1L)));
+
+        var collected = service.collectUpTo(IngestionRun.Trigger.MANUAL, 10);
+
+        assertThat(collected.run().duplicateCount()).isEqualTo(1);
+        assertThat(collected.run().savedCount()).isZero();
+        assertThat(collected.publishedCount()).isEqualTo(1);
+        var repaired = articles.findById(steamId).orElseThrow();
+        assertThat(repaired.getStatus()).isEqualTo(Article.Status.HIDDEN);
+        assertThat(repaired.getGame().getId()).isEqualTo(correctedGame.getId());
+        assertThat(repaired.getTitle()).isEqualTo("기존 Steam 공지");
+        assertThat(repaired.getPublishedAt()).isEqualTo(publishedAt);
+        assertThat(repaired.getBody()).isEqualTo("공지 본문");
+        assertThat(repaired.getExcerpt()).isEqualTo("공지 본문");
+        assertThat(repaired.getThumbnailUrl()).isEqualTo("https://clan.fastly.steamstatic.com/images/42/patch.png");
+        assertThat(repaired.getVersion()).isEqualTo(version + 1);
+        var untouched = articles.findById(otherId).orElseThrow();
+        assertThat(untouched.getBody()).isEqualTo(legacyBody);
+        assertThat(untouched.getVersion()).isEqualTo(otherBefore.getVersion());
     }
 
     @Test void 비회원이새게임을선택하면저장된뉴스와드롭다운이갱신되고정기수집에도포함된다() throws Exception {
