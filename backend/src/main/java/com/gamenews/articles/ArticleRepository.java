@@ -13,6 +13,7 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     Optional<Article> findByIdAndStatus(Long id, Article.Status status);
 
     boolean existsByIdAndStatus(long id, Article.Status status);
+    long countByStatus(Article.Status status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Article a where a.id = :id")

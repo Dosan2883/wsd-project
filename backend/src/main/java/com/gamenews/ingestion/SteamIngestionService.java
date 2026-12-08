@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.IntConsumer;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,10 @@ public class SteamIngestionService {
 
     // 외부 요청 전체를 감싸는 DB 트랜잭션을 열지 않는다.
     public RunView collect(IngestionRun.Trigger trigger) {
+        return collect(trigger, savedCount -> {});
+    }
+
+    public RunView collect(IngestionRun.Trigger trigger, IntConsumer onSavedCount) {
         if (!properties.isEnabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "INGESTION_DISABLED", "Steam 수집이 비활성화되어 있습니다.");
         Source source = catalog.prepare();
         if (!source.isActive()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SOURCE_DISABLED", "Steam 출처가 비활성화되어 있습니다.");
@@ -57,6 +62,7 @@ public class SteamIngestionService {
             Runnable renew = () -> lease.renew(source.getId(), owner);
             for (var game : catalog.allGames()) {
                 totals.add(collectGame(source, game.getSteamAppId(), game.getName(), false, renew));
+                onSavedCount.accept(totals.saved);
             }
             var status = totals.failed == 0 ? IngestionRun.Status.SUCCESS
                 : totals.saved + totals.duplicates == 0 ? IngestionRun.Status.FAILED : IngestionRun.Status.PARTIAL;

@@ -1,6 +1,7 @@
 package com.gamenews.pricing;
 
 import com.gamenews.auth.ApiException;
+import com.gamenews.sync.StartupSyncOrchestrator;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -11,15 +12,21 @@ import org.springframework.stereotype.Component;
 class ItadPriceScheduler {
     private final ItadProperties properties;
     private final ItadPriceService service;
+    private final StartupSyncOrchestrator orchestrator;
 
-    ItadPriceScheduler(ItadProperties properties, ItadPriceService service) {
+    ItadPriceScheduler(ItadProperties properties, ItadPriceService service, StartupSyncOrchestrator orchestrator) {
         this.properties = properties;
         this.service = service;
+        this.orchestrator = orchestrator;
     }
 
-    @Scheduled(fixedDelayString = "${integration.itad.interval-ms:21600000}", initialDelayString = "${integration.itad.initial-delay-ms:60000}")
+    @Scheduled(fixedDelayString = "${integration.itad.interval-ms:21600000}", initialDelayString = "${integration.itad.initial-delay-ms:21600000}")
     void sync() {
         if (!properties.isAvailable()) return;
+        orchestrator.runScheduled(this::syncPrices);
+    }
+
+    private void syncPrices() {
         var logger = LoggerFactory.getLogger(getClass());
         try {
             var result = service.syncAll(null);

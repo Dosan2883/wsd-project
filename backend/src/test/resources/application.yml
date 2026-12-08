@@ -26,3 +26,6 @@ integration:
   itad:
     enabled: false
     scheduling-enabled: false
+sync:
+  pipeline:
+    startup-enabled: false
