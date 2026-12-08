@@ -9,6 +9,7 @@ export type GameDetail = Game & {
   igdbId: number | null; summary: string | null; releaseDate: string | null; coverUrl: string | null
   genres: string[]; platforms: string[]; officialUrl: string | null
   syncStatus: 'PENDING' | 'SYNCED' | 'UNMAPPED' | 'FAILED'; syncedAt: string | null
+  metadataSource: 'NONE' | 'IGDB' | 'STEAM'
   developers: Company[]; publishers: Company[]; supporting: Company[]; latestNews: ArticleSummary[]
 }
 
@@ -60,6 +61,7 @@ export default function GameDetailPage() {
   }, [gameId, retry])
 
   const cover = trustedThumbnail(game?.coverUrl)
+  const hasMetadata = game?.metadataSource === 'IGDB' || game?.metadataSource === 'STEAM'
   const officialLink = safeHttpsLink(game?.officialUrl)
   const storeLink = game && Number.isInteger(game.steamAppId) && game.steamAppId > 0 && game.steamAppId <= 4294967295
     ? `https://store.steampowered.com/app/${game.steamAppId}/` : null
@@ -77,8 +79,8 @@ export default function GameDetailPage() {
           {cover && failedCover !== cover ? <img className="game-cover" src={cover} alt={`${game.name} 커버`} referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
             : <div className="game-cover game-cover-placeholder" role="img" aria-label="게임 커버 이미지 없음"><span aria-hidden="true">G.</span><span>커버 정보 없음</span></div>}
           <div className="game-detail-heading"><span className="eyebrow">게임 정보</span><h1>{game.name}</h1>
-            {(game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">아직 상세 게임 정보가 연결되지 않았습니다.</p>}
-            {game.syncStatus === 'FAILED' && <p className="notice">상세 게임 정보를 갱신하지 못했습니다. 현재 저장된 정보를 표시합니다.</p>}
+            {!hasMetadata && (game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">아직 상세 게임 정보가 연결되지 않았습니다.</p>}
+            {!hasMetadata && game.syncStatus === 'FAILED' && <p className="notice">상세 게임 정보를 갱신하지 못했습니다. 현재 저장된 정보를 표시합니다.</p>}
             <div className="game-external-links">
               {storeLink && <a className="filter-button" href={storeLink} target="_blank" rel="noopener noreferrer">Steam 스토어 ↗</a>}
               {officialLink && <a className="filter-button" href={officialLink} target="_blank" rel="noopener noreferrer">공식 웹사이트 ↗</a>}

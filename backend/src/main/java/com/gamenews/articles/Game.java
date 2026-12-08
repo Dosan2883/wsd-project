@@ -11,6 +11,7 @@ import org.hibernate.annotations.DynamicUpdate;
 @DynamicUpdate
 public class Game {
     public enum IgdbSyncStatus { PENDING, SYNCED, UNMAPPED, FAILED }
+    public enum MetadataSource { NONE, IGDB, STEAM }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(nullable = false, length = 150)
@@ -39,6 +40,16 @@ public class Game {
     private Instant igdbSyncedAt;
     @Column(name = "igdb_error_summary", length = 500)
     private String igdbErrorSummary;
+    @Enumerated(EnumType.STRING) @Column(name = "metadata_source", nullable = false, length = 20)
+    private MetadataSource metadataSource = MetadataSource.NONE;
+    @Column(name = "header_image_url", length = 2048)
+    private String headerImageUrl;
+    @Column(name = "steam_developers_json", columnDefinition = "text")
+    private String steamDevelopersJson;
+    @Column(name = "steam_publishers_json", columnDefinition = "text")
+    private String steamPublishersJson;
+    @Column(name = "steam_metadata_synced_at")
+    private Instant steamMetadataSyncedAt;
 
     protected Game() {}
     public Game(String name, Long steamAppId) { this.name = name; this.steamAppId = steamAppId; }
@@ -58,6 +69,11 @@ public class Game {
     public IgdbSyncStatus getIgdbSyncStatus() { return igdbSyncStatus; }
     public Instant getIgdbSyncedAt() { return igdbSyncedAt; }
     public String getIgdbErrorSummary() { return igdbErrorSummary; }
+    public MetadataSource getMetadataSource() { return metadataSource; }
+    public String getHeaderImageUrl() { return headerImageUrl; }
+    public String getSteamDevelopersJson() { return steamDevelopersJson; }
+    public String getSteamPublishersJson() { return steamPublishersJson; }
+    public Instant getSteamMetadataSyncedAt() { return steamMetadataSyncedAt; }
 
     public void syncIgdb(long igdbId, String summary, LocalDate releaseDate, String coverImageId,
                          String genres, String platforms, String officialUrl, Instant at) {
@@ -65,6 +81,24 @@ public class Game {
         this.coverImageId = coverImageId; this.genres = genres; this.platforms = platforms;
         this.officialUrl = officialUrl; this.igdbSyncStatus = IgdbSyncStatus.SYNCED;
         this.igdbSyncedAt = at; this.igdbErrorSummary = null;
+        this.metadataSource = MetadataSource.IGDB;
+    }
+
+    public void syncSteamMetadata(String summary, LocalDate releaseDate, String genresJson, String platformsJson,
+                                  String headerImageUrl, String officialUrl, String developersJson, String publishersJson,
+                                  Instant syncedAt) {
+        this.headerImageUrl = headerImageUrl;
+        this.steamDevelopersJson = developersJson;
+        this.steamPublishersJson = publishersJson;
+        this.steamMetadataSyncedAt = syncedAt;
+
+        if (metadataSource == MetadataSource.IGDB) return;
+        this.summary = summary;
+        this.releaseDate = releaseDate;
+        this.genres = genresJson;
+        this.platforms = platformsJson;
+        this.officialUrl = officialUrl;
+        this.metadataSource = MetadataSource.STEAM;
     }
     public void markIgdbUnmapped() {
         igdbSyncStatus = IgdbSyncStatus.UNMAPPED;

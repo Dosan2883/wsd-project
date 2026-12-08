@@ -3,6 +3,7 @@ package com.gamenews.ingestion;
 import com.fasterxml.jackson.databind.*;
 import com.gamenews.articles.*;
 import com.gamenews.auth.*;
+import com.gamenews.igdb.GameMetadataEnrichmentService;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class IngestionIntegrationTest {
     @MockitoBean SteamGateway client;
+    @MockitoBean GameMetadataEnrichmentService metadata;
     @Autowired SteamIngestionService service;
     @Autowired SteamCatalog catalog;
     @Autowired IngestionRunRepository runs;
@@ -179,6 +181,7 @@ class IngestionIntegrationTest {
         mvc.perform(get("/api/articles").param("gameId", registered.getId().toString()).param("q", "업데이트"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         verify(client, times(1)).fetchOnDemand(appId);
+        verify(metadata, timeout(5000).times(1)).syncTargets(List.of(registered.getId()), true);
         assertThat(articles.count()).isEqualTo(1);
 
         var scheduled = service.collect(IngestionRun.Trigger.SCHEDULED);

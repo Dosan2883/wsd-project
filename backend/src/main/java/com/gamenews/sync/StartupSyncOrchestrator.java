@@ -1,7 +1,9 @@
 package com.gamenews.sync;
 
+import com.gamenews.articles.Article;
+import com.gamenews.articles.ArticleRepository;
 import com.gamenews.auth.ApiException;
-import com.gamenews.igdb.IgdbSyncService;
+import com.gamenews.igdb.GameMetadataEnrichmentService;
 import com.gamenews.ingestion.IngestionRun;
 import com.gamenews.ingestion.SteamCatalog;
 import com.gamenews.ingestion.SteamIngestionService;
@@ -9,7 +11,9 @@ import com.gamenews.ingestion.SteamProperties;
 import com.gamenews.pricing.ItadPriceService;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -50,7 +54,8 @@ public class StartupSyncOrchestrator {
     private final SteamProperties steamProperties;
     private final SteamCatalog catalog;
     private final SteamIngestionService steam;
-    private final IgdbSyncService igdb;
+    private final GameMetadataEnrichmentService metadata;
+    private final ArticleRepository articles;
     private final ItadPriceService itad;
 
     private final Object executionLock = new Object();
@@ -60,13 +65,14 @@ public class StartupSyncOrchestrator {
 
     public StartupSyncOrchestrator(SyncPipelineProperties properties, @Qualifier("syncTaskExecutor") Executor executor,
                                    SteamProperties steamProperties, SteamCatalog catalog, SteamIngestionService steam,
-                                   IgdbSyncService igdb, ItadPriceService itad) {
+                                   GameMetadataEnrichmentService metadata, ArticleRepository articles, ItadPriceService itad) {
         this.properties = properties;
         this.executor = executor;
         this.steamProperties = steamProperties;
         this.catalog = catalog;
         this.steam = steam;
-        this.igdb = igdb;
+        this.metadata = metadata;
+        this.articles = articles;
         this.itad = itad;
         snapshot = new Snapshot(PipelineStatus.IDLE, null, null, null, 0, properties.startupNewsTargetCount(), Map.of());
     }
@@ -140,8 +146,10 @@ public class StartupSyncOrchestrator {
         });
         run.stage(PipelineStatus.COLLECTING_NEWS, collectSteam, () -> collectNews(run));
         run.stage(PipelineStatus.SYNCING_GAME_DETAILS, properties.includeGameDetails(), () -> {
-            var result = igdb.syncAll();
-            return StageSummary.fromCounts(result.synced() + result.unmapped(), result.failed());
+            var targets = new LinkedHashSet<>(run.collectedGameIds);
+            targets.addAll(articles.findGameIdsByArticleStatus(Article.Status.PUBLISHED));
+            var result = metadata.syncTargets(targets, run.trigger == Trigger.STARTUP);
+            return StageSummary.fromCounts(result.available(), result.failed());
         });
         run.stage(PipelineStatus.SYNCING_PRICES, properties.includePrices(), () -> {
             var result = itad.syncAll(null);
@@ -153,6 +161,7 @@ public class StartupSyncOrchestrator {
     private StageSummary collectNews(PipelineRun run) {
         var trigger = run.trigger == Trigger.MANUAL ? IngestionRun.Trigger.MANUAL : IngestionRun.Trigger.SCHEDULED;
         var collected = steam.collectUpTo(trigger, properties.startupNewsTargetCount(), run::updateNewsCount);
+        run.collectedGameIds = collected.collectedGameIds();
         run.updateNewsCount(collected.publishedCount());
         var result = collected.run();
         var outcome = switch (result.status()) {
@@ -168,6 +177,7 @@ public class StartupSyncOrchestrator {
         private final Instant startedAt = Instant.now();
         private final Map<PipelineStatus, StageSummary> stages = new EnumMap<>(PipelineStatus.class);
         private long newsCount;
+        private Set<Long> collectedGameIds = Set.of();
 
         private PipelineRun(Trigger trigger, long newsCount) {
             this.trigger = trigger;

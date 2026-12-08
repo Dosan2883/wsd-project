@@ -3,6 +3,7 @@ package com.gamenews.igdb;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;
 import com.gamenews.auth.ApiException;
+import com.gamenews.ingestion.SteamContent;
 import java.time.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -15,7 +16,7 @@ public class GameDetailService {
     public record CompanyView(String name, String websiteUrl) {}
     public record Detail(long id, String name, long steamAppId, Long igdbId, String summary, LocalDate releaseDate,
                          String coverUrl, List<String> genres, List<String> platforms, String officialUrl,
-                         Game.IgdbSyncStatus syncStatus, Instant syncedAt, List<CompanyView> developers,
+                         Game.IgdbSyncStatus syncStatus, Game.MetadataSource metadataSource, Instant syncedAt, List<CompanyView> developers,
                          List<CompanyView> publishers, List<CompanyView> supporting, List<ArticleService.Summary> latestNews) {}
     private final GameRepository games;
     private final GameCompanyRepository relations;
@@ -36,12 +37,19 @@ public class GameDetailService {
             if (relation.isSupporting()) supporting.add(view);
         }
         String imageId = IgdbSyncService.coverId(game.getCoverImageId());
-        String cover = imageId == null ? null : "https://images.igdb.com/igdb/image/upload/t_cover_big/" + imageId + ".jpg";
+        String cover = imageId == null ? SteamContent.safeImage(game.getHeaderImageUrl())
+            : "https://images.igdb.com/igdb/image/upload/t_cover_big/" + imageId + ".jpg";
+        Instant syncedAt = game.getMetadataSource() == Game.MetadataSource.STEAM ? game.getSteamMetadataSyncedAt() : game.getIgdbSyncedAt();
         // 컨트롤러의 Steam 수집 경로를 거치지 않고 DB의 공개 기사만 조회한다.
         var latest = articles.list(0, 5, id, null, "").items();
         return new Detail(id, game.getName(), game.getSteamAppId(), game.getIgdbId(), game.getSummary(), game.getReleaseDate(),
             cover, names(game.getGenres()), names(game.getPlatforms()), IgdbSyncService.safeUrl(game.getOfficialUrl()),
-            game.getIgdbSyncStatus(), game.getIgdbSyncedAt(), developers, publishers, supporting, latest);
+            game.getIgdbSyncStatus(), game.getMetadataSource(), syncedAt,
+            companies(developers, game.getSteamDevelopersJson()), companies(publishers, game.getSteamPublishersJson()), supporting, latest);
+    }
+
+    private List<CompanyView> companies(List<CompanyView> igdb, String steamNames) {
+        return igdb.isEmpty() ? names(steamNames).stream().map(name -> new CompanyView(name, null)).toList() : igdb;
     }
     private List<String> names(String stored) {
         if (stored == null) return List.of();

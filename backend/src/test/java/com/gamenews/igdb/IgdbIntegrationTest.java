@@ -7,6 +7,8 @@ import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -41,6 +43,7 @@ class IgdbIntegrationTest {
     @Autowired UserRepository users;
     @Autowired PasswordEncoder passwords;
     @Autowired JdbcTemplate jdbc;
+    @Autowired IgdbSyncService sync;
     @MockitoBean IgdbGateway gateway;
     private Game game;
     private Source source;
@@ -167,6 +170,53 @@ class IgdbIntegrationTest {
         });
         mvc.perform(post(syncPath()).header("Authorization", "Bearer " + admin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.synced").value(1));
+    }
+
+    @Test void 등록게임중요청한대상을골라누락되거나오래된정보를갱신한다() {
+        Instant now = Instant.now();
+        game.syncIgdb(2963, "최근 소개", null, null, "[]", "[]", null, now);
+        games.saveAndFlush(game);
+        var stale = new Game("오래된 게임 정보", 730L);
+        stale.syncIgdb(1372, "과거 소개", null, null, "[]", "[]", null, now.minus(8, ChronoUnit.DAYS));
+        games.saveAndFlush(stale);
+        var failed = new Game("정보 수집 실패", 440L);
+        failed.markIgdbFailed("이전 요청 실패");
+        games.saveAndFlush(failed);
+        var unmapped = new Game("아직 연결되지 않은 게임", 620L);
+        unmapped.markIgdbUnmapped();
+        games.saveAndFlush(unmapped);
+        games.saveAndFlush(new Game("요청 범위 밖의 게임", 400L));
+
+        var result = sync.syncTargets(List.of(game.getId(), stale.getId(), failed.getId(), unmapped.getId(), stale.getId()), true);
+
+        assertThat(result.total()).isEqualTo(3);
+        assertThat(result.unmapped()).isEqualTo(3);
+        verify(gateway).fetch(List.of(730L, 440L, 620L));
+        verify(gateway, times(1)).fetch(anyList());
+        assertThat(games.findById(game.getId()).orElseThrow().getSummary()).isEqualTo("최근 소개");
+
+        assertThat(sync.syncTargets(List.of(game.getId()), false).total()).isEqualTo(1);
+        verify(gateway).fetch(List.of(570L));
+    }
+
+    @Test void 지정한게임을스무건씩나누어DB트랜잭션밖에서조회한다() {
+        var gameIds = new ArrayList<Long>();
+        var appIds = new ArrayList<Long>();
+        for (long appId = 1000; appId < 1021; appId++) {
+            appIds.add(appId);
+            gameIds.add(games.saveAndFlush(new Game("게임 " + appId, appId)).getId());
+        }
+        when(gateway.fetch(anyList())).thenAnswer(invocation -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return Map.of();
+        });
+
+        assertThat(sync.syncTargets(gameIds, true).unmapped()).isEqualTo(21);
+
+        var calls = inOrder(gateway);
+        calls.verify(gateway).fetch(appIds.subList(0, 20));
+        calls.verify(gateway).fetch(appIds.subList(20, 21));
+        verify(gateway, times(2)).fetch(anyList());
     }
 
     @Test void 선택메타데이터가없어도게임기본정보와빈목록을반환한다() throws Exception {

@@ -3,7 +3,7 @@ package com.gamenews.sync;
 import com.gamenews.auth.AuthService;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
-import com.gamenews.igdb.IgdbSyncService;
+import com.gamenews.igdb.GameMetadataEnrichmentService;
 import com.gamenews.ingestion.IngestionRun;
 import com.gamenews.ingestion.SteamIngestionService;
 import com.gamenews.pricing.ItadPriceService;
@@ -52,7 +52,7 @@ class StartupSyncIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired StartupSyncOrchestrator orchestrator;
     @MockitoBean SteamIngestionService steam;
-    @MockitoBean IgdbSyncService igdb;
+    @MockitoBean GameMetadataEnrichmentService metadata;
     @MockitoBean ItadPriceService itad;
 
     @Test void 공개상태조회와관리자권한검사() throws Exception {
@@ -71,7 +71,7 @@ class StartupSyncIntegrationTest {
         mvc.perform(runAs(member)).andExpect(status().isForbidden());
         mvc.perform(runAs(admin)).andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
-        verifyNoInteractions(steam, igdb, itad);
+        verifyNoInteractions(steam, metadata, itad);
     }
 
     @Test
@@ -91,7 +91,7 @@ class StartupSyncIntegrationTest {
                 IngestionRun.Status.SUCCESS, Instant.now(), Instant.now(), 7, 7, 0, 0, null);
             return new SteamIngestionService.TargetResult(run, Set.of(1L), 0L);
         });
-        when(igdb.syncAll()).thenThrow(new IllegalStateException("외부 오류 상세"));
+        when(metadata.syncTargets(Set.of(1L), false)).thenThrow(new IllegalStateException("외부 오류 상세"));
         when(itad.syncAll(null)).thenReturn(new ItadPriceService.SyncResult(1, 1, 0, 0, 0));
 
         try {
@@ -118,9 +118,9 @@ class StartupSyncIntegrationTest {
                 .andExpect(jsonPath("$.newsCount").value(0))
                 .andExpect(jsonPath("$.errorSummary").doesNotExist())
                 .andExpect(jsonPath("$.stages").doesNotExist()));
-        var order = inOrder(steam, igdb, itad);
+        var order = inOrder(steam, metadata, itad);
         order.verify(steam).collectUpTo(eq(IngestionRun.Trigger.MANUAL), eq(500), any(LongConsumer.class));
-        order.verify(igdb).syncAll();
+        order.verify(metadata).syncTargets(Set.of(1L), false);
         order.verify(itad).syncAll(null);
     }
 

@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;
 import com.gamenews.auth.ApiException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ public class IgdbSyncService {
     public record SyncError(long gameId, String message) {}
     public record Result(int total, int synced, int unmapped, int failed, List<SyncError> errors) {}
     private record Target(long id, long steamAppId) {}
+    private static final int BATCH_SIZE = 20;
     private static final String FETCH_ERROR = "IGDB 정보를 가져오지 못했습니다. 잠시 후 다시 동기화해 주세요.";
     private static final String SAVE_ERROR = "IGDB 정보 저장에 실패했습니다. 기존 정보는 유지됩니다.";
 
@@ -28,15 +31,16 @@ public class IgdbSyncService {
     private final CompanyRepository companies;
     private final GameCompanyRepository relations;
     private final IgdbGateway gateway;
+    private final IgdbProperties properties;
     private final ObjectMapper json;
     private final TransactionTemplate read;
     private final TransactionTemplate write;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public IgdbSyncService(GameRepository games, CompanyRepository companies, GameCompanyRepository relations,
-                           IgdbGateway gateway, ObjectMapper json, PlatformTransactionManager transactions) {
+                           IgdbGateway gateway, IgdbProperties properties, ObjectMapper json, PlatformTransactionManager transactions) {
         this.games = games; this.companies = companies; this.relations = relations;
-        this.gateway = gateway; this.json = json;
+        this.gateway = gateway; this.properties = properties; this.json = json;
         read = new TransactionTemplate(transactions); read.setReadOnly(true);
         read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         write = new TransactionTemplate(transactions);
@@ -49,19 +53,48 @@ public class IgdbSyncService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Result syncOne(long id) { return sync(id); }
 
+    public boolean isAvailable() { return gateway.available(); }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Result syncTargets(Collection<Long> gameIds, boolean skipFresh) {
+        var ids = Set.copyOf(gameIds);
+        if (ids.isEmpty()) return new Result(0, 0, 0, 0, List.of());
+        return execute(() -> read.execute(status -> {
+            // 실행권을 얻은 뒤 캐시를 읽어 직전 동기화에서 갱신한 결과를 반영한다.
+            Instant now = Instant.now();
+            return games.findAllById(ids).stream()
+                .filter(game -> !skipFresh || needsSync(game, now))
+                .sorted(Comparator.comparing(Game::getId))
+                .map(game -> new Target(game.getId(), game.getSteamAppId()))
+                .toList();
+        }));
+    }
+
+    private boolean needsSync(Game game, Instant now) {
+        var status = game.getIgdbSyncStatus();
+        Instant syncedAt = game.getIgdbSyncedAt();
+        return status == Game.IgdbSyncStatus.PENDING || status == Game.IgdbSyncStatus.FAILED || syncedAt == null
+            || Duration.between(syncedAt, now).toHours() >= properties.getStaleHours();
+    }
+
     private Result sync(Long id) {
         List<Target> targets = read.execute(status -> {
             List<Game> selected = id == null ? games.findAll(Sort.by("id")) : List.of(games.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "게임을 찾을 수 없습니다.")));
             return selected.stream().map(g -> new Target(g.getId(), g.getSteamAppId())).toList();
         });
-        if (!gateway.available()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "IGDB_DISABLED", "IGDB 연동이 비활성화되어 있거나 서버 인증 정보가 설정되지 않았습니다.");
+        return execute(() -> targets);
+    }
+
+    private Result execute(Supplier<List<Target>> selectTargets) {
+        if (!isAvailable()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "IGDB_DISABLED", "IGDB 연동이 비활성화되어 있거나 서버 인증 정보가 설정되지 않았습니다.");
         if (!running.compareAndSet(false, true)) throw new ApiException(HttpStatus.CONFLICT, "IGDB_SYNC_RUNNING", "이미 IGDB 게임 정보를 동기화 중입니다.");
         try {
+            var targets = selectTargets.get();
             int synced = 0, unmapped = 0, failed = 0;
             var errors = new ArrayList<SyncError>();
-            for (int from = 0; from < targets.size(); from += 20) {
-                var batch = targets.subList(from, Math.min(from + 20, targets.size()));
+            for (int from = 0; from < targets.size(); from += BATCH_SIZE) {
+                var batch = targets.subList(from, Math.min(from + BATCH_SIZE, targets.size()));
                 Map<Long, IgdbGateway.Metadata> data;
                 try {
                     // HTTP·토큰 발급은 트랜잭션이 없는 구간에서만 수행한다.
@@ -95,7 +128,7 @@ public class IgdbSyncService {
         } finally { running.set(false); }
     }
 
-    private Game game(long id) { return games.findById(id).orElseThrow(); }
+    private Game game(long id) { return games.findForUpdate(id).orElseThrow(); }
 
     private boolean save(Target target, IgdbGateway.Metadata metadata) {
         if (metadata.igdbId() <= 0) throw new IllegalArgumentException();
@@ -104,7 +137,7 @@ public class IgdbSyncService {
         if (mapped.isPresent() && !mapped.get().getId().equals(game.getId())) { game.markIgdbUnmapped(); return false; }
         Instant now = Instant.now();
         game.syncIgdb(metadata.igdbId(), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
-            names(metadata.genres()), names(metadata.platforms()), safeUrl(metadata.officialUrl()), now);
+            encodeNames(json, metadata.genres(), 500), encodeNames(json, metadata.platforms(), 500), safeUrl(metadata.officialUrl()), now);
 
         // 같은 회사가 여러 역할로 반환되면 하나의 관계 행에 역할을 합친다.
         var unique = new LinkedHashMap<Long, IgdbGateway.CompanyData>();
@@ -127,20 +160,20 @@ public class IgdbSyncService {
 
     private void recordFailure(Target target, String message) {
         // 외부 예외의 본문·메시지를 저장하거나 로그에 남기지 않는다.
-        write.executeWithoutResult(status -> games.findById(target.id()).ifPresent(game -> game.markIgdbFailed(message)));
+        write.executeWithoutResult(status -> games.findForUpdate(target.id()).ifPresent(game -> game.markIgdbFailed(message)));
     }
 
-    private String names(List<String> values) {
+    static String encodeNames(ObjectMapper json, List<String> values, int maxLength) {
         var kept = new ArrayList<String>();
         if (values != null) for (String value : values) {
             String name = clean(value, 200);
             if (name == null || kept.contains(name)) continue;
             kept.add(name);
-            if (encode(kept).length() > 500) { kept.removeLast(); break; }
+            if (encode(json, kept).length() > maxLength) { kept.removeLast(); break; }
         }
-        return encode(kept);
+        return encode(json, kept);
     }
-    private String encode(List<String> values) {
+    private static String encode(ObjectMapper json, List<String> values) {
         try { return json.writeValueAsString(values); }
         catch (JsonProcessingException error) { throw new IllegalArgumentException("목록을 저장할 수 없습니다."); }
     }

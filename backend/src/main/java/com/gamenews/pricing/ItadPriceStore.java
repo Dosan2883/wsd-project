@@ -27,7 +27,7 @@ public class ItadPriceStore {
         if (status == null || (status == GamePriceSnapshot.Status.AVAILABLE) != (quote != null)) {
             throw new IllegalArgumentException("가격 상태와 상점 가격 정보가 일치하지 않습니다.");
         }
-        var game = games.findForPriceSync(gameId)
+        var game = games.findForUpdate(gameId)
             .orElseThrow(() -> new IllegalStateException("가격 정보를 저장할 게임을 찾을 수 없습니다."));
         if (!Objects.equals(expectedItadId, game.getItadId())) {
             throw new IllegalStateException("가격 정보를 요청한 뒤 외부 게임 번호가 변경되었습니다.");

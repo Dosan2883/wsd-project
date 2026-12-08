@@ -17,6 +17,9 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     boolean existsByIdAndStatus(long id, Article.Status status);
     long countByStatus(Article.Status status);
 
+    @Query("select distinct g.id from Article a join a.game g where a.status = :status order by g.id")
+    List<Long> findGameIdsByArticleStatus(@Param("status") Article.Status status);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Article a where a.id = :id")
     Optional<Article> findForModeration(@Param("id") long id);

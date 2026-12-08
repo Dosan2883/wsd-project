@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class SteamCatalog {
     public record Seed(long appId, String name) {}
+    record Registration(Game game, boolean created) {}
     public static final List<Seed> GAMES = List.of(new Seed(730, "Counter-Strike 2"), new Seed(570, "Dota 2"),
         new Seed(578080, "PUBG: BATTLEGROUNDS"), new Seed(1245620, "ELDEN RING"), new Seed(1086940, "Baldur's Gate 3"));
     private static final List<Seed> FALLBACK_GAMES = List.of(
@@ -107,11 +108,17 @@ public class SteamCatalog {
     }
 
     public Game game(long appId, String fallbackName) {
-        return games.findBySteamAppId(appId).orElseGet(() -> {
+        return registerGame(appId, fallbackName).game();
+    }
+
+    Registration registerGame(long appId, String fallbackName) {
+        return games.findBySteamAppId(appId).map(game -> new Registration(game, false)).orElseGet(() -> {
             var name = GAMES.stream().filter(seed -> seed.appId() == appId).map(Seed::name)
                 .findFirst().orElseGet(() -> cleanName(fallbackName, appId));
-            try { return games.saveAndFlush(new Game(name, appId)); }
-            catch (DataIntegrityViolationException race) { return games.findBySteamAppId(appId).orElseThrow(() -> race); }
+            try { return new Registration(games.saveAndFlush(new Game(name, appId)), true); }
+            catch (DataIntegrityViolationException race) {
+                return new Registration(games.findBySteamAppId(appId).orElseThrow(() -> race), false);
+            }
         });
     }
 

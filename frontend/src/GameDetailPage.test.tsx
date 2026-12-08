@@ -13,7 +13,7 @@ const news = { id: 7, title: '새로운 패치', excerpt: '업데이트 안내',
 const detail: GameDetail = {
   ...game, igdbId: 2963, summary: '게임 소개\n<script>실행하지 않음</script>', releaseDate: '2013-07-09',
   coverUrl: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co123.jpg',
-  genres: ['전략'], platforms: ['PC'], officialUrl: 'https://www.dota2.com/', syncStatus: 'SYNCED', syncedAt: '2026-12-05T00:00:00Z',
+  genres: ['전략'], platforms: ['PC'], officialUrl: 'https://www.dota2.com/', syncStatus: 'SYNCED', metadataSource: 'IGDB', syncedAt: '2026-12-05T00:00:00Z',
   developers: [{ name: 'Valve', websiteUrl: 'https://www.valvesoftware.com/' }],
   publishers: [{ name: 'Valve', websiteUrl: null }], supporting: [], latestNews: [news],
 }
@@ -44,13 +44,26 @@ describe('공개 게임 상세', () => {
   })
 
   it('누락된 메타데이터와 미연결 상태를 오류 없이 안내한다', async () => {
-    vi.mocked(fetch).mockResolvedValue(reply({ ...detail, igdbId: null, summary: null, releaseDate: null, coverUrl: null, genres: [], platforms: [], developers: [], publishers: [], latestNews: [], syncStatus: 'UNMAPPED', syncedAt: null }))
+    vi.mocked(fetch).mockResolvedValue(reply({ ...detail, igdbId: null, summary: null, releaseDate: null, coverUrl: null, genres: [], platforms: [], developers: [], publishers: [], latestNews: [], syncStatus: 'UNMAPPED', metadataSource: 'NONE', syncedAt: null }))
     render(<GameDetailPage />)
     expect(await screen.findByText('아직 상세 게임 정보가 연결되지 않았습니다.')).toBeInTheDocument()
     expect(screen.getAllByText('정보 없음')).toHaveLength(6)
     expect(screen.getByRole('img', { name: '게임 커버 이미지 없음' })).toBeInTheDocument()
     expect(screen.getByText('아직 이 게임의 공개 뉴스가 없습니다.')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('IGDB 미연동 상태에서도 Steam 상세 정보와 커버를 표시한다', async () => {
+    const cover = 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/570/header.jpg'
+    vi.mocked(fetch).mockResolvedValue(reply({
+      ...detail, igdbId: null, syncStatus: 'PENDING', metadataSource: 'STEAM', coverUrl: cover,
+      summary: 'Steam 한국어 소개', developers: [{ name: 'Steam 개발사', websiteUrl: null }],
+    }))
+    render(<GameDetailPage />)
+    expect(await screen.findByText('Steam 한국어 소개')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Dota 2 커버' })).toHaveAttribute('src', cover)
+    expect(screen.getByText('Steam 개발사')).toBeInTheDocument()
+    expect(screen.queryByText('아직 상세 게임 정보가 연결되지 않았습니다.')).not.toBeInTheDocument()
   })
 
   it('위험한 외부 주소를 차단하고 커버 수신 실패를 대체한다', async () => {

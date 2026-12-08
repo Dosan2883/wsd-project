@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.LongConsumer;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,7 @@ public class SteamIngestionService {
     private final IngestionLease lease;
     private final ArticleRepository articles;
     private final SteamArticleRepair repair;
+    private final ApplicationEventPublisher events;
     private final Semaphore onDemandSlots = new Semaphore(4);
     // 두 맵은 runningApps 잠금 아래에서만 읽고 변경한다.
     private final Map<FlightKey, CompletableFuture<GameResult>> runningApps = new HashMap<>();
@@ -53,10 +55,10 @@ public class SteamIngestionService {
 
     public SteamIngestionService(SteamProperties properties, SteamCatalog catalog, SteamGateway client, SteamContent content,
                                  ArticleStore store, IngestionRunRepository runs, IngestionLease lease,
-                                 ArticleRepository articles, SteamArticleRepair repair) {
+                                 ArticleRepository articles, SteamArticleRepair repair, ApplicationEventPublisher events) {
         this.properties = properties; this.catalog = catalog; this.client = client; this.content = content;
         this.store = store; this.runs = runs; this.lease = lease;
-        this.articles = articles; this.repair = repair;
+        this.articles = articles; this.repair = repair; this.events = events;
     }
 
     // 외부 요청 전체를 감싸는 DB 트랜잭션을 열지 않는다.
@@ -227,6 +229,7 @@ public class SteamIngestionService {
                 }
             }
             own.complete(result);
+            if (onDemand && result.createdGame) events.publishEvent(new SteamGameRegistered(result.gameId));
             if (onDemand && result.failed > 0) {
                 LoggerFactory.getLogger(getClass()).warn("AppID {} 즉시 수집 실패 항목 {}건: {}", appId, result.failed, result.errors.getFirst());
             }
@@ -262,8 +265,10 @@ public class SteamIngestionService {
             result.fetched = items.size();
             renew.run();
             // Steam에서 해당 게임 응답을 받은 뒤에만 공개 게임 목록에 추가한다.
-            var game = catalog.game(appId, gameName);
+            var registration = catalog.registerGame(appId, gameName);
+            var game = registration.game();
             result.gameId = game.getId();
+            result.createdGame = registration.created();
             for (int i = 0; i < items.size(); i++) {
                 renew.run();
                 try {
@@ -301,6 +306,7 @@ public class SteamIngestionService {
     private static final class GameResult {
         int fetched, saved, duplicates, failed;
         Long gameId, nextEndDate;
+        boolean createdGame;
         final List<String> errors = new ArrayList<>();
 
         void fail(String message) {
