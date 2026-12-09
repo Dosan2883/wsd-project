@@ -3,6 +3,8 @@ import { api, ApiError } from './api'
 import type { ArticleSummary, Game } from './articles'
 import { koreanDate, safeHttpsLink, trustedThumbnail } from './articles'
 import GamePriceCard from './GamePriceCard'
+import type { GamePrice } from './GamePriceCard'
+import GameBookmarkButton from './GameBookmarkButton'
 
 type Company = { name: string; websiteUrl: string | null }
 export type GameDetail = Game & {
@@ -11,11 +13,14 @@ export type GameDetail = Game & {
   syncStatus: 'PENDING' | 'SYNCED' | 'UNMAPPED' | 'FAILED'; syncedAt: string | null
   metadataSource: 'NONE' | 'IGDB' | 'STEAM'
   developers: Company[]; publishers: Company[]; supporting: Company[]; latestNews: ArticleSummary[]
+  price: GamePrice; bookmarked: boolean
 }
 
 function readGameId() {
   return window.location.hash.slice(1).split('?')[0].match(/^\/games\/([1-9]\d{0,18})$/)?.[1] ?? null
 }
+
+const ignoreAuthFailure = () => {}
 
 function CompanyList({ title, companies }: { title: string; companies: Company[] }) {
   return <section className="game-company-group"><h3>{title}</h3>{companies.length ? <ul>{companies.map((company, index) => {
@@ -24,7 +29,7 @@ function CompanyList({ title, companies }: { title: string; companies: Company[]
   })}</ul> : <p>정보 없음</p>}</section>
 }
 
-export default function GameDetailPage() {
+export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailure }: { token?: string; onAuthFailure?: (failure: ApiError) => void }) {
   const [gameId, setGameId] = useState(readGameId)
   const [game, setGame] = useState<GameDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -50,15 +55,18 @@ export default function GameDetailPage() {
     async function load() {
       try {
         if (!gameId) throw new ApiError(404, 'GAME_NOT_FOUND', '게임을 찾을 수 없습니다.')
-        const result = await api<GameDetail>(`/games/${gameId}`, { signal: controller.signal })
+        const result = await api<GameDetail>(`/games/${gameId}?country=KR`, { token, signal: controller.signal })
         if (!controller.signal.aborted) setGame(result)
       } catch (caught) {
-        if (!controller.signal.aborted) setError(caught as ApiError)
+        if (controller.signal.aborted) return
+        const failure = caught as ApiError
+        if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(failure)
+        else setError(failure)
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }
     void load()
     return () => controller.abort()
-  }, [gameId, retry])
+  }, [gameId, retry, token, onAuthFailure])
 
   const cover = trustedThumbnail(game?.coverUrl)
   const hasMetadata = game?.metadataSource === 'IGDB' || game?.metadataSource === 'STEAM'
@@ -67,6 +75,7 @@ export default function GameDetailPage() {
     ? `https://store.steampowered.com/app/${game.steamAppId}/` : null
   return <main className="news-layout game-detail-layout">
     <a href="#/articles" className="back-to-list">← 글 목록으로</a>
+    <a href="#/games" className="text-button">게임 둘러보기</a>
     {loading && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />게임 정보를 불러오는 중입니다…</p>}
     {error && <section className="news-state">
       <h1>{error.status === 404 ? '게임을 찾을 수 없습니다' : '게임 정보를 불러오지 못했습니다'}</h1>
@@ -79,6 +88,8 @@ export default function GameDetailPage() {
           {cover && failedCover !== cover ? <img className="game-cover" src={cover} alt={`${game.name} 커버`} referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
             : <div className="game-cover game-cover-placeholder" role="img" aria-label="게임 커버 이미지 없음"><span aria-hidden="true">G.</span><span>커버 정보 없음</span></div>}
           <div className="game-detail-heading"><span className="eyebrow">게임 정보</span><h1>{game.name}</h1>
+            <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
+              onChange={bookmarked => setGame(current => current?.id === game.id ? { ...current, bookmarked } : current)} />
             {!hasMetadata && (game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">아직 상세 게임 정보가 연결되지 않았습니다.</p>}
             {!hasMetadata && game.syncStatus === 'FAILED' && <p className="notice">상세 게임 정보를 갱신하지 못했습니다. 현재 저장된 정보를 표시합니다.</p>}
             <div className="game-external-links">
@@ -100,7 +111,7 @@ export default function GameDetailPage() {
           {game.supporting.length > 0 && <CompanyList title="제작 지원" companies={game.supporting} />}
         </div>
       </article>
-      <GamePriceCard key={game.id} gameId={game.id} />
+      <GamePriceCard key={game.id} gameId={game.id} data={game.price} />
       <section className="game-latest-news" aria-labelledby="game-latest-title">
         <div className="list-summary"><h2 id="game-latest-title">최신 공개 뉴스</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>이 게임의 전체 뉴스 보기 →</a></div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>

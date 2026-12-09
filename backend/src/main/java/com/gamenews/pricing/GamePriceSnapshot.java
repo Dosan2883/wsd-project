@@ -83,6 +83,8 @@ public class GamePriceSnapshot {
     }
 
     public Long getId() { return id; }
+    // 비영속 ID 헬퍼를 JavaBeans 프로퍼티로 인식하지 않도록 get 접두사를 사용하지 않는다.
+    public Long gameId() { return game.getId(); }
     public String getCountryCode() { return countryCode; }
     public Status getStatus() { return status; }
     public BigDecimal getCurrentPrice() { return currentPrice; }

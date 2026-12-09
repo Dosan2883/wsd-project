@@ -1,0 +1,26 @@
+package com.gamenews.igdb;
+
+import jakarta.validation.constraints.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/games")
+public class GameCatalogController {
+    private final GameCatalogService service;
+    public GameCatalogController(GameCatalogService service) { this.service = service; }
+
+    @GetMapping("/catalog")
+    GameCatalogService.CatalogPage catalog(@RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
+        @RequestParam(defaultValue = "24") @Min(1) @Max(50) int size,
+        @RequestParam(defaultValue = "") @Size(max = 100) String q,
+        @RequestParam(defaultValue = "") @Size(max = 100) String genre,
+        @RequestParam(defaultValue = "false") boolean onSale,
+        @RequestParam(defaultValue = "false") boolean onlyDiscounted,
+        @RequestParam(defaultValue = "news_desc") String sort,
+        @RequestParam(required = false) String country, @AuthenticationPrincipal Jwt jwt) {
+        return service.list(page, size, q, genre, onSale || onlyDiscounted, sort, country,
+            jwt == null ? null : Long.parseLong(jwt.getSubject()));
+    }
+}

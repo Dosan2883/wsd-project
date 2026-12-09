@@ -1,5 +1,7 @@
 # GAMELOG — 회원 인증과 Steam 뉴스 자동 수집
 
+[서비스 완성도 고도화 계획의 5단계](https://app.notion.com/p/430bcc84e50e81c3baf2d1e06103e8ad)에 맞춰 즐겨찾기를 뉴스에서 게임으로 전환했습니다. 게임 목록·상세에서 관심 게임을 저장하고 마이페이지에서 게임·가격·뉴스 링크를 확인하며, 뉴스 목록에 관심 게임 필터를 적용할 수 있습니다. 기존 뉴스 즐겨찾기는 Flyway `V14`에서 게임별로 이관하고 뉴스 좋아요는 유지합니다. API와 개발자 수동 검증 절차는 [게임 즐겨찾기 가이드](docs/game-bookmarks.md)에 있습니다. 계획서의 AI 검증 금지 원칙에 따라 이번 변경의 테스트·빌드·서버·마이그레이션 실행은 하지 않았습니다.
+
 [11단계 IsThereAnyDeal 가격·할인 연동](docs/prices.md)을 추가했습니다. 게임 상세에서 기준 국가의 최저가와 할인 정보를 확인하고, 관리자는 수집 관리에서 가격을 갱신할 수 있습니다. 기본값은 비활성이며 서버 환경변수 `ITAD_ENABLED=true`와 `ITAD_API_KEY`를 설정하면 사용할 수 있습니다.
 
 [9단계 IGDB 게임·회사 정보 연동](docs/igdb.md)을 추가했습니다. 기사 게임 배지와 게임 필터에서 게임 상세 화면으로 이동하고, 관리자는 수집 관리에서 등록된 게임의 정보를 동기화할 수 있습니다. `IGDB_ENABLED`는 기본 `false`이며, 활성화하려면 백엔드에 `IGDB_CLIENT_ID`와 `IGDB_CLIENT_SECRET`을 설정합니다. 키가 없어도 게임 상세는 저장된 기본 정보를 표시합니다. 노션 명세 3.7에 따라 이 변경의 테스트·빌드·실호출은 실행하지 않았으며, 개발자가 직접 검증해야 합니다.
@@ -90,6 +92,10 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 | GET | `/api/articles?page=&size=&gameId=&q=` | 공개 | 200 공개 글 목록 |
 | GET | `/api/articles/{id}` | 공개 | 200 공개 글 상세 |
 | GET | `/api/games` | 공개 | 200 게임 목록 |
+| GET | `/api/games/catalog?page=&size=&q=&country=` | 공개 | 200 게임·가격·즐겨찾기 상태 목록 |
+| GET | `/api/games/{id}?country=KR` | 공개 | 200 게임 상세·가격·즐겨찾기 상태 |
+| PUT / DELETE | `/api/games/{id}/bookmark` | 활성 회원 | 200 관심 게임 추가·해제 |
+| GET | `/api/me/bookmarks?page=&size=&country=KR` | 활성 회원 | 200 저장한 게임·가격 목록 |
 | GET | `/api/games/{id}/prices?country=KR` | 공개 | 200 게임 가격 캐시 |
 | POST | `/api/admin/ingestions` | 활성 관리자 | 200 즉시 수집 결과 |
 | GET | `/api/admin/ingestions?page=&size=` | 활성 관리자 | 200 수집 이력 |

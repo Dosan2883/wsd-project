@@ -63,7 +63,7 @@ class IgdbIntegrationTest {
     @AfterEach void cleanup() { clean(); }
 
     private void clean() {
-        for (String table : List.of("moderation_actions", "reports", "article_likes", "bookmarks", "comments",
+        for (String table : List.of("moderation_actions", "reports", "article_likes", "game_bookmarks", "comments",
             "articles", "ingestion_runs", "game_companies", "companies", "games", "sources", "users")) {
             jdbc.update("DELETE FROM " + table);
         }

@@ -3,6 +3,9 @@ package com.gamenews.articles;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,4 +22,31 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from Game g where g.id = :id")
     Optional<Game> findForUpdate(@Param("id") long id);
+
+    @Query(value = """
+        SELECT g.* FROM games g
+        WHERE LOWER(g.name) LIKE :pattern ESCAPE '!'
+          AND (:genrePattern = '' OR LOWER(g.genres) LIKE :genrePattern ESCAPE '!')
+          AND (:onSale = FALSE OR (:pricesEnabled = TRUE AND EXISTS (
+              SELECT 1 FROM game_price_snapshots p WHERE p.game_id = g.id
+                AND p.country_code = :country AND p.status = 'AVAILABLE'
+                AND p.discount_percent > 0 AND p.fetched_at > :oldestPriceAt)))
+        ORDER BY CASE WHEN :ordering = 'name_asc' THEN LOWER(g.name) END ASC,
+                 CASE WHEN :ordering = 'release_desc' THEN g.release_date END DESC NULLS LAST,
+                 CASE WHEN :ordering = 'news_desc' THEN (
+                     SELECT COUNT(*) FROM articles a WHERE a.game_id = g.id AND a.status = 'PUBLISHED') END DESC,
+                 g.id ASC
+        """, countQuery = """
+        SELECT COUNT(*) FROM games g
+        WHERE LOWER(g.name) LIKE :pattern ESCAPE '!'
+          AND (:genrePattern = '' OR LOWER(g.genres) LIKE :genrePattern ESCAPE '!')
+          AND (:onSale = FALSE OR (:pricesEnabled = TRUE AND EXISTS (
+              SELECT 1 FROM game_price_snapshots p WHERE p.game_id = g.id
+                AND p.country_code = :country AND p.status = 'AVAILABLE'
+                AND p.discount_percent > 0 AND p.fetched_at > :oldestPriceAt)))
+        """, nativeQuery = true)
+    Page<Game> findCatalogPage(@Param("pattern") String pattern, @Param("genrePattern") String genrePattern,
+                               @Param("onSale") boolean onSale, @Param("country") String country,
+                               @Param("pricesEnabled") boolean pricesEnabled, @Param("oldestPriceAt") Instant oldestPriceAt,
+                               @Param("ordering") String ordering, Pageable pageable);
 }

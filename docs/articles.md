@@ -35,20 +35,23 @@
 
 게임을 지정한 조회는 직전 수집 결과에 따라 Steam 공지를 갱신합니다. Steam 연결 실패 시 저장된 공개 뉴스만 반환합니다. 동작 기준은 [온디맨드 수집 개선 가이드](https://app.notion.com/p/41dbcc84e50e81b19ea5d50490000c22)입니다.
 
-## 좋아요·즐겨찾기·마이페이지
+## 뉴스 좋아요·게임 즐겨찾기·마이페이지
 
-뉴스 상세에서 좋아요 수와 즐겨찾기 상태를 표시합니다. 로그인한 회원은 좋아요와 즐겨찾기를 추가하거나 취소할 수 있으며, **마이페이지**에서 본인이 저장한 뉴스를 최신 저장순으로 조회합니다. 숨겨진 뉴스는 제목·발췌·썸네일 대신 ‘관리자 조치로 열람할 수 없는 뉴스입니다’라고 표시하고 즐겨찾기 해제를 허용합니다.
+고도화 계획 5단계에 따라 뉴스 상세에서는 좋아요 수와 본인의 좋아요 여부만 표시합니다. 즐겨찾기는 게임 단위로 전환했으며, **게임** 화면 또는 게임 상세에서 등록·해제합니다. **마이페이지**는 관심 게임의 커버·장르·출시일·현재 최저가·할인율과 최신 뉴스 링크를 최신 저장순으로 표시합니다. 기존 뉴스 즐겨찾기 데이터는 V14에서 같은 회원·게임을 하나로 묶어 이관하며, 게임이 없는 뉴스의 즐겨찾기는 이관하지 않습니다.
 
 | 메서드·경로 | 동작 |
 | --- | --- |
-| `GET /api/articles/{id}/reactions` | 공개 뉴스의 `likeCount`, `liked`, `bookmarked`. 비회원은 개인 상태를 false로 반환 |
+| `GET /api/articles/{id}/reactions` | 공개 뉴스의 `likeCount`, `liked`. 비회원의 `liked`는 false |
 | `PUT /api/articles/{id}/like` | 활성 회원의 좋아요 추가. 이미 있으면 현재 상태로 200 반환 |
 | `DELETE /api/articles/{id}/like` | 좋아요 취소. 이미 없어도 현재 상태로 200 반환 |
-| `PUT /api/articles/{id}/bookmark` | 활성 회원의 즐겨찾기 추가. 이미 있으면 현재 상태로 200 반환 |
-| `DELETE /api/articles/{id}/bookmark` | 즐겨찾기 해제. 숨김 뉴스도 해제할 수 있고 이미 없어도 200 반환 |
-| `GET /api/me/bookmarks?page=0&size=20` | 본인의 즐겨찾기 페이지. 숨김 뉴스는 `available=false`이며 콘텐츠 필드는 null |
+| `PUT /api/games/{id}/bookmark` | 활성 회원의 게임 즐겨찾기 추가. 이미 있으면 성공. `{gameId, bookmarked: true}` 반환 |
+| `DELETE /api/games/{id}/bookmark` | 게임 즐겨찾기 해제. 이미 없어도 성공. `{gameId, bookmarked: false}` 반환 |
+| `GET /api/me/bookmarks?page=0&size=20&country=KR` | 본인의 관심 게임·가격 목록. `bookmarkedAt` 내림차순 |
+| `GET /api/games/{id}?country=KR` | 게임 상세·가격과 현재 회원의 `bookmarked` 상태. 비회원은 false |
+| `GET /api/games/catalog?page=0&size=20&country=KR` | 게임 목록·가격과 현재 회원의 `bookmarked` 상태 |
+| `GET /api/articles?onlyBookmarkedGames=true` | 현재 회원이 즐겨찾기한 게임의 공개 뉴스만 반환. 비회원은 401 |
 
-반응을 추가하는 요청은 공개 뉴스만 허용합니다. 조회·변경 API는 기사 ID를 확인하며, 회원용 요청은 인증 누락 401, 정지 계정 403을 반환합니다. 반응 변경은 관리자 숨김과 같은 기사 행 잠금을 사용하고, `UNIQUE(user_id, article_id)` 제약으로 같은 회원의 중복 행을 막습니다. V9에서 `article_likes`, `bookmarks` 테이블을 추가합니다.
+좋아요 추가는 공개 뉴스만 허용합니다. 기사 행 잠금과 `UNIQUE(user_id, article_id)` 제약을 유지합니다. 게임 즐겨찾기는 게임 존재 여부를 확인하고 `UNIQUE(user_id, game_id)` 제약으로 중복을 막습니다. 회원용 요청은 인증 누락 401, 정지 계정 403이며, 없는 게임은 404 `GAME_NOT_FOUND`입니다. 뉴스의 구 `/bookmark` API와 반응의 `bookmarked` 필드는 제거했습니다. V9 파일은 변경하지 않고 V14에서 `game_bookmarks` 생성·이관 및 구 `bookmarks` 테이블 제거를 처리합니다. 상세 정책과 개발자 직접 확인 절차는 [게임 즐겨찾기 가이드](game-bookmarks.md)를 참고하세요.
 
 ## HTTP 검증
 

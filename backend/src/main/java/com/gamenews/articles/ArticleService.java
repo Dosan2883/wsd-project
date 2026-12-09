@@ -26,9 +26,15 @@ public class ArticleService {
     public ArticleService(ArticleRepository articles, GameRepository games) { this.articles = articles; this.games = games; }
 
     public ArticlePage list(int page, int size, Long gameId, Long steamAppId, String query) {
+        return list(page, size, gameId, steamAppId, query, null);
+    }
+
+    public ArticlePage list(int page, int size, Long gameId, Long steamAppId, String query, Long bookmarkedByUserId) {
         String escaped = query.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        var result = articles.findPublicPage(Article.Status.PUBLISHED, gameId, steamAppId, "%" + escaped + "%",
-            PageRequest.of(page, size, Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id"))));
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id")));
+        var result = bookmarkedByUserId == null
+            ? articles.findPublicPage(Article.Status.PUBLISHED, gameId, steamAppId, "%" + escaped + "%", pageable)
+            : articles.findBookmarkedPublicPage(Article.Status.PUBLISHED, gameId, steamAppId, "%" + escaped + "%", bookmarkedByUserId, pageable);
         var items = result.map(article -> new Summary(article.getId(), article.getTitle(), article.getExcerpt(),
             GameView.from(article.getGame()), source(article), article.getPublishedAt(), article.isDemo(), article.getThumbnailUrl())).getContent();
         return new ArticlePage(items, page, size, result.getTotalElements(), result.getTotalPages());

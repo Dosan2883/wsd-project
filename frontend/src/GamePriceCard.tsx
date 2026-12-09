@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { api } from './api'
 import { koreanDate, safeHttpsLink } from './articles'
 
-type GamePrice = {
+export type GamePrice = {
   gameId: number
   country: string
   status: 'AVAILABLE' | 'NO_LISTING' | 'UNMAPPED' | 'FAILED' | 'EXPIRED'
@@ -42,11 +42,22 @@ function formatPrices(price: GamePrice) {
   }
 }
 
-export default function GamePriceCard({ gameId }: { gameId: number }) {
+export function GamePriceSummary({ price }: { price: GamePrice }) {
+  const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price) : null
+  return <div className="game-price-summary">{amounts ? <>
+    <strong>{amounts.free ? '무료 플레이' : amounts.current}</strong>
+    {(price.discountPercent ?? 0) > 0 && <span className="badge">-{price.discountPercent}%</span>}
+    {price.shopName && <span>{price.shopName}</span>}
+    {price.stale && <span>마지막 확인 가격</span>}
+  </> : <span>{priceMessage(price)}</span>}</div>
+}
+
+export default function GamePriceCard({ gameId, data }: { gameId: number; data?: GamePrice }) {
   const titleId = useId()
-  const [price, setPrice] = useState<GamePrice | null>()
+  const [price, setPrice] = useState<GamePrice | null | undefined>(data)
 
   useEffect(() => {
+    if (data !== undefined) { setPrice(data); return }
     const controller = new AbortController()
     setPrice(undefined)
     void api<GamePrice>(`/games/${gameId}/prices`, { signal: controller.signal }).then(result => {
@@ -55,7 +66,7 @@ export default function GamePriceCard({ gameId }: { gameId: number }) {
       if (!controller.signal.aborted) setPrice(null)
     })
     return () => controller.abort()
-  }, [gameId])
+  }, [gameId, data])
 
   const amounts = price?.enabled && price.status === 'AVAILABLE' ? formatPrices(price) : null
   const dealUrl = safeHttpsLink(price?.dealUrl) ? price?.dealUrl : null

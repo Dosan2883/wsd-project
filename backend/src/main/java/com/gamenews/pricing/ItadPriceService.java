@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -69,8 +70,27 @@ public class ItadPriceService {
         if (!properties.isAvailable()) return empty(gameId, country, Status.UNMAPPED.name(), null, false, false);
 
         var snapshot = snapshots.findByGameIdAndCountryCode(gameId, country).orElse(null);
+        return view(gameId, country, snapshot, Instant.now());
+    }
+
+    /** 저장된 가격만 일괄 조회하며 외부 API나 게임별 반복 쿼리를 실행하지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<Long, PriceView> readBatch(Collection<Long> gameIds, String requestedCountry) {
+        String country = country(requestedCountry);
+        var result = new HashMap<Long, PriceView>();
+        if (gameIds.isEmpty()) return result;
+        boolean enabled = properties.isAvailable();
+        for (Long id : gameIds) result.put(id, empty(id, country, Status.UNMAPPED.name(), null, false, enabled));
+        if (!enabled) return result;
+        Instant now = Instant.now();
+        for (var snapshot : snapshots.findByGameIdInAndCountryCode(gameIds, country)) {
+            result.put(snapshot.gameId(), view(snapshot.gameId(), country, snapshot, now));
+        }
+        return result;
+    }
+
+    private PriceView view(long gameId, String country, GamePriceSnapshot snapshot, Instant now) {
         if (snapshot == null) return empty(gameId, country, Status.UNMAPPED.name(), null, false, true);
-        var now = Instant.now();
         var fetchedAt = snapshot.getFetchedAt();
         var status = snapshot.getStatus();
         boolean stale = status != Status.FAILED && !now.isBefore(snapshot.getExpiresAt());
@@ -195,6 +215,8 @@ public class ItadPriceService {
             return Status.FAILED;
         }
     }
+
+    public String resolveCountry(String requested) { return country(requested); }
 
     private String country(String requested) {
         String selected = requested == null ? properties.getDefaultCountry() : requested.strip().toUpperCase(Locale.ROOT);

@@ -10,12 +10,14 @@ import { ModerationHistory, MyReports, ReportInbox } from './ReportCenter'
 import UserManagement from './UserManagement'
 import BookmarkList from './BookmarkList'
 import GameDetailPage from './GameDetailPage'
+import GameCatalogPage from './GameCatalogPage'
 
-type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
+type Page = 'login' | 'signup' | 'account' | 'admin' | 'articles' | 'games' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
-  if (path === 'games' || path.startsWith('games/')) return 'game-detail'
+  if (path === 'games') return 'games'
+  if (path.startsWith('games/')) return 'game-detail'
   return ['login', 'signup', 'account', 'admin', 'ingestions', 'my-reports', 'reports', 'moderation-actions', 'users', 'my-page'].includes(path) ? path as Page : 'articles'
 }
 
@@ -49,7 +51,7 @@ export default function App() {
     forgetSession()
     setSession(null)
     setSuspension(null)
-    if (!keepArticleRoute || !['articles', 'game-detail'].includes(initialPage())) navigate('login')
+    if (!keepArticleRoute || !['articles', 'games', 'game-detail'].includes(initialPage())) navigate('login')
     setNotice(message)
   }, [navigate])
 
@@ -179,6 +181,7 @@ export default function App() {
       <span className="header-caption">게임의 다음 소식을 만나는 곳</span>
       {session && <nav className="header-nav" aria-label="회원 메뉴">
         <a className="text-button" href="#/articles" aria-current={page === 'articles' ? 'page' : undefined}>글 목록</a>
+        <a className="text-button" href="#/games" aria-current={page === 'games' || page === 'game-detail' ? 'page' : undefined}>게임</a>
         <a className="text-button" href="#/my-page" aria-current={page === 'my-page' ? 'page' : undefined}>마이페이지</a>
         <a className="text-button" href="#/my-reports" aria-current={page === 'my-reports' ? 'page' : undefined}>내 신고</a>
         {session.user.role === 'ADMIN' && <>
@@ -190,13 +193,14 @@ export default function App() {
         <button className="text-button" onClick={() => clearSession('로그아웃되었습니다.')}>로그아웃</button>
       </nav>}
       {!session && !restoring && <nav className="header-nav" aria-label="계정 메뉴">
+        <a className="text-button" href="#/games" aria-current={page === 'games' || page === 'game-detail' ? 'page' : undefined}>게임</a>
         <a className="text-button" href="#/login" aria-current={page === 'login' ? 'page' : undefined}>로그인</a>
         <a className="text-button" href="#/signup" aria-current={signup ? 'page' : undefined}>회원가입</a>
       </nav>}
     </header>
     {suspension && <section className="suspension-banner" role="alert" aria-label="계정 정지 안내"><h2>계정 이용이 정지되었습니다</h2><dl><div><dt>정지 사유</dt><dd>{suspension.reason}</dd></div><div><dt>정지 일시</dt><dd>{suspension.suspendedAt && Number.isFinite(Date.parse(suspension.suspendedAt)) ? `${koreanDate(suspension.suspendedAt)} (한국 시간)` : '과거 정지 일시가 등록되어 있지 않습니다.'}</dd></div></dl></section>}
-    {!restoring && (page === 'articles' || page === 'game-detail') && notice && <p className="notice" role="status">{notice}</p>}
-    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
+    {!restoring && (page === 'articles' || page === 'games' || page === 'game-detail') && notice && <p className="notice" role="status">{notice}</p>}
+    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'games' ? <GameCatalogPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
       <aside className="intro">
         <span className="eyebrow">YOUR NEXT CHAPTER</span>
         <h1>좋아하는 게임의<br />다음 이야기를<br /><span>함께 만나세요.</span></h1>
@@ -228,3 +232,4 @@ export default function App() {
     <footer className="footer"><span>© {new Date().getFullYear()} GAMELOG</span><span>게임을 좋아하는 우리를 위한 공간</span></footer>
   </div>
 }
+

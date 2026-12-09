@@ -18,29 +18,12 @@ public class ReactionController {
 
     @PutMapping("/articles/{id}/like")
     ReactionService.State like(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt) {
-        return service.change(id, userId(jwt), ReactionService.Kind.LIKE, true);
+        return service.change(id, userId(jwt), true);
     }
 
     @DeleteMapping("/articles/{id}/like")
     ReactionService.State unlike(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt) {
-        return service.change(id, userId(jwt), ReactionService.Kind.LIKE, false);
-    }
-
-    @PutMapping("/articles/{id}/bookmark")
-    ReactionService.State bookmark(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt) {
-        return service.change(id, userId(jwt), ReactionService.Kind.BOOKMARK, true);
-    }
-
-    @DeleteMapping("/articles/{id}/bookmark")
-    ReactionService.State removeBookmark(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt) {
-        return service.change(id, userId(jwt), ReactionService.Kind.BOOKMARK, false);
-    }
-
-    @GetMapping("/me/bookmarks")
-    ReactionService.BookmarkPage bookmarks(@AuthenticationPrincipal Jwt jwt,
-        @RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
-        @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return service.bookmarks(userId(jwt), page, size);
+        return service.change(id, userId(jwt), false);
     }
 
     private static long userId(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }

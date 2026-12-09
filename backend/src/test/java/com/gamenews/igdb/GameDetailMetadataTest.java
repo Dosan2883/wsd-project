@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.ArticleService;
 import com.gamenews.articles.Game;
 import com.gamenews.articles.GameRepository;
+import com.gamenews.bookmarks.GameBookmarkService;
+import com.gamenews.pricing.ItadPriceService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -23,7 +25,9 @@ class GameDetailMetadataTest {
     private final GameRepository games = mock(GameRepository.class);
     private final GameCompanyRepository relations = mock(GameCompanyRepository.class);
     private final ArticleService articles = mock(ArticleService.class);
-    private final GameDetailService service = new GameDetailService(games, relations, articles, new ObjectMapper());
+    private final ItadPriceService prices = mock(ItadPriceService.class);
+    private final GameBookmarkService bookmarks = mock(GameBookmarkService.class);
+    private final GameDetailService service = new GameDetailService(games, relations, articles, new ObjectMapper(), prices, bookmarks);
 
     @BeforeEach void 저장된게임을조회하도록준비한다() {
         when(games.findById(1L)).thenReturn(Optional.of(game));

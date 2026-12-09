@@ -23,6 +23,7 @@ function readRoute() {
     steamAppId,
     gameName: (url.searchParams.get('gameName') ?? '').slice(0, 150).trim(),
     q: (url.searchParams.get('q') ?? '').slice(0, 100),
+    onlyBookmarkedGames: url.searchParams.get('onlyBookmarkedGames') === 'true',
     search: url.search,
   }
 }
@@ -61,7 +62,9 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
           const article = await api<ArticleDetail>(`/articles/${route.id}`, { token, signal: controller.signal })
           if (!controller.signal.aborted) setDetail(article)
         } else {
+          if (route.onlyBookmarkedGames && !token) throw new ApiError(401, 'UNAUTHENTICATED', '관심 게임 뉴스를 보려면 로그인해 주세요.')
           const params = new URLSearchParams({ page: String(route.page), size: '10', q: route.q })
+          if (route.onlyBookmarkedGames) params.set('onlyBookmarkedGames', 'true')
           if (route.gameId) params.set('gameId', route.gameId)
           if (route.steamAppId) {
             params.set('steamAppId', route.steamAppId)
@@ -81,12 +84,13 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
     }
     void load()
     return () => controller.abort()
-  }, [token, route.id, route.invalid, route.page, route.gameId, route.steamAppId, route.gameName, route.q, retry, onSessionExpired])
+  }, [token, route.id, route.invalid, route.page, route.gameId, route.steamAppId, route.gameName, route.q, route.onlyBookmarkedGames, retry, onSessionExpired])
 
-  function listUrl(page: number, q = route.q, filter: { gameId?: string; steamAppId?: string; gameName?: string } = route) {
+  function listUrl(page: number, q = route.q, filter: { gameId?: string; steamAppId?: string; gameName?: string } = route, onlyBookmarkedGames = route.onlyBookmarkedGames) {
     const params = new URLSearchParams()
     if (page > 0) params.set('page', String(page))
     if (q.trim()) params.set('q', q.trim())
+    if (onlyBookmarkedGames) params.set('onlyBookmarkedGames', 'true')
     if (filter.gameId) params.set('gameId', filter.gameId)
     if (filter.steamAppId) {
       params.set('steamAppId', filter.steamAppId)
@@ -114,7 +118,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const remoteGame = route.steamAppId && !steamGame
   const selectedGame = remoteGame ? `steam-${route.steamAppId}` : (steamGame ? String(steamGame.id) : route.gameId)
   const selectedGameDetail = steamGame ?? games.find(game => String(game.id) === route.gameId)
-  const searched = Boolean(route.q || route.gameId || route.steamAppId)
+  const searched = Boolean(route.q || route.gameId || route.steamAppId || route.onlyBookmarkedGames)
   const pageMissing = list && list.totalPages > 0 && list.page >= list.totalPages
   return <main className="news-layout">
     <div className="news-heading"><div><span className="eyebrow">게임 뉴스</span><h1>{route.id ? '게임의 다음 이야기' : '새로운 소식을 만나보세요'}</h1><p>관심 있는 게임의 소식을 한곳에서 확인하세요.</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
@@ -132,12 +136,16 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
         </div>
         {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>선택한 게임 상세 보기 →</a>}
       </div>
+      <div className="interest-filter">{token ? <label>
+        <input type="checkbox" checked={route.onlyBookmarkedGames} onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} /> 관심 게임 뉴스만 보기
+      </label> : <a className="text-button" href="#/login">로그인 후 관심 게임 뉴스 보기</a>}</div>
     </form>}
     {showSteamGames && !route.id && !route.invalid && <SteamGamePicker onSelect={selectSteamGame} onClose={() => setShowSteamGames(false)} />}
     {loading && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />글을 불러오는 중입니다…</p>}
     {error && <div className="news-state">
       {error.status === 404 && <h2>글을 볼 수 없습니다</h2>}
       <p className="error" role="alert">{error.message || '글을 불러오지 못했습니다. 다시 시도해 주세요.'}</p>
+      {error.status === 401 && !token && <a className="text-button" href="#/login">로그인</a>}
       {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>다시 시도</button>}
       {(route.id || route.invalid) && <a className="text-button" href={listUrl(route.page)}>목록으로 돌아가기</a>}
     </div>}

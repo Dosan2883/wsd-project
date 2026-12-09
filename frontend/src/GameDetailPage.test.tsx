@@ -16,6 +16,9 @@ const detail: GameDetail = {
   genres: ['전략'], platforms: ['PC'], officialUrl: 'https://www.dota2.com/', syncStatus: 'SYNCED', metadataSource: 'IGDB', syncedAt: '2026-12-05T00:00:00Z',
   developers: [{ name: 'Valve', websiteUrl: 'https://www.valvesoftware.com/' }],
   publishers: [{ name: 'Valve', websiteUrl: null }], supporting: [], latestNews: [news],
+  bookmarked: false,
+  price: { enabled: false, gameId: 1, country: 'KR', status: 'UNMAPPED', currentPrice: null, regularPrice: null,
+    currency: null, discountPercent: null, shopName: null, dealUrl: null, fetchedAt: null, stale: false },
 }
 const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
 
@@ -31,9 +34,9 @@ describe('공개 게임 상세', () => {
   it('비회원이 게임 상세 주소를 열고 회사와 연결 뉴스를 조회한다', async () => {
     const view = render(<App />)
     expect(await screen.findByRole('heading', { name: 'Dota 2', level: 1 })).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledWith('/api/games/1', expect.objectContaining({ method: 'GET', headers: {} }))
+    expect(fetch).toHaveBeenCalledWith('/api/games/1?country=KR', expect.objectContaining({ method: 'GET', headers: {} }))
     expect(await screen.findByText('가격 정보 연동이 비활성화되어 있습니다.')).toBeInTheDocument()
-    expect(fetch).toHaveBeenCalledWith('/api/games/1/prices', expect.objectContaining({ method: 'GET', headers: {} }))
+    expect(fetch).not.toHaveBeenCalledWith('/api/games/1/prices', expect.anything())
     expect(screen.getByRole('heading', { name: '개발사' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '배급사' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Valve ↗' })).toHaveAttribute('rel', 'noopener noreferrer')
@@ -105,7 +108,7 @@ describe('공개 게임 상세', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Dota 2', level: 1 })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/games/1')
-    expect(fetch).toHaveBeenCalledWith('/api/games/1', expect.objectContaining({ headers: {} }))
+    expect(fetch).toHaveBeenCalledWith('/api/games/1?country=KR', expect.objectContaining({ headers: {} }))
   })
 
   it('기사의 게임 배지와 선택한 게임 필터에서 상세 페이지로 진입한다', async () => {

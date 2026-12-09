@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 
-type Reactions = { likeCount: number; liked: boolean; bookmarked: boolean }
+type Reactions = { likeCount: number; liked: boolean }
 
 export default function ArticleReactions({ articleId, token, onAuthFailure }: {
   articleId: number; token?: string; onAuthFailure: (failure: ApiError) => void
@@ -29,16 +29,15 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
     return () => { controller.abort(); mutation.current?.abort() }
   }, [articleId, token, revision, onAuthFailure])
 
-  async function toggle(kind: 'like' | 'bookmark') {
+  async function toggle() {
     if (!token || !state || mutation.current) return
-    const active = kind === 'like' ? state.liked : state.bookmarked
     const controller = new AbortController()
     mutation.current = controller
     setPending(true)
     setError('')
     try {
-      const result = await api<Reactions>(`/articles/${articleId}/${kind}`, {
-        method: active ? 'DELETE' : 'PUT', token, signal: controller.signal,
+      const result = await api<Reactions>(`/articles/${articleId}/like`, {
+        method: state.liked ? 'DELETE' : 'PUT', token, signal: controller.signal,
       })
       if (!controller.signal.aborted) setState(result)
     } catch (caught) {
@@ -53,18 +52,15 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
   }
 
   return <section className="article-reactions" aria-label="뉴스 반응">
-    {!state && !error && <p className="field-help" role="status">좋아요와 즐겨찾기를 불러오는 중입니다…</p>}
+    {!state && !error && <p className="field-help" role="status">좋아요를 불러오는 중입니다…</p>}
     {state && <div className="reaction-actions">
       {token ? <>
-        <button className="filter-button" type="button" aria-pressed={state.liked} disabled={pending} onClick={() => void toggle('like')}>
+        <button className="filter-button" type="button" aria-pressed={state.liked} disabled={pending} onClick={() => void toggle()}>
           좋아요 {state.likeCount.toLocaleString('ko-KR')}
-        </button>
-        <button className="filter-button" type="button" aria-pressed={state.bookmarked} disabled={pending} onClick={() => void toggle('bookmark')}>
-          {state.bookmarked ? '즐겨찾기 해제' : '즐겨찾기'}
         </button>
       </> : <>
         <span className="reaction-count">좋아요 {state.likeCount.toLocaleString('ko-KR')}</span>
-        <a className="text-button" href="#/login">로그인 후 좋아요·즐겨찾기</a>
+        <a className="text-button" href="#/login">로그인 후 좋아요</a>
       </>}
     </div>}
     {error && <div>

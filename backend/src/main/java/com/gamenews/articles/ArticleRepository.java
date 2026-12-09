@@ -2,6 +2,7 @@ package com.gamenews.articles;
 
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.*;
@@ -54,4 +55,29 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     Page<Article> findPublicPage(@Param("status") Article.Status status, @Param("gameId") Long gameId,
                                 @Param("steamAppId") Long steamAppId,
                                 @Param("pattern") String pattern, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"source", "game"})
+    @Query("""
+        select a from Article a join a.game g
+        where a.status = :status
+          and (:gameId is null or g.id = :gameId)
+          and (:steamAppId is null or g.steamAppId = :steamAppId)
+          and lower(a.title) like :pattern escape '!'
+          and exists (select b.id from GameBookmark b where b.userId = :userId and b.gameId = g.id)
+        """)
+    Page<Article> findBookmarkedPublicPage(@Param("status") Article.Status status, @Param("gameId") Long gameId,
+                                          @Param("steamAppId") Long steamAppId, @Param("pattern") String pattern,
+                                          @Param("userId") long userId, Pageable pageable);
+
+    interface GameArticleCount {
+        Long getGameId();
+        long getArticleCount();
+    }
+
+    @Query("""
+        select a.game.id as gameId, count(a) as articleCount from Article a
+        where a.status = :status and a.game.id in :gameIds group by a.game.id
+        """)
+    List<GameArticleCount> countPublishedByGameIdIn(@Param("gameIds") Collection<Long> gameIds,
+                                                   @Param("status") Article.Status status);
 }
