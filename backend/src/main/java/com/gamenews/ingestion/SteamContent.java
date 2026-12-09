@@ -28,7 +28,9 @@ public class SteamContent {
         + "table|tr|td|th|code|p|hr|img|video|carousel|expand|callout|eventdate|noparse|dynamiclink|previewyoutube|youtube)"
         + TAG_ARGUMENTS + ")\\]");
 
-    public record Cleaned(String body, String excerpt, String thumbnailUrl) {}
+    public record Cleaned(String body, String bodyBbcode, String excerpt, String thumbnailUrl) {
+        public Cleaned(String body, String excerpt, String thumbnailUrl) { this(body, null, excerpt, thumbnailUrl); }
+    }
     private record MediaText(String text, String firstImage) {}
 
     public Cleaned clean(String raw) {
@@ -43,8 +45,11 @@ public class SteamContent {
         if (thumbnail == null) thumbnail = remainingMedia.firstImage();
         var plain = Jsoup.parse(stripTags(remainingMedia.text()));
         plain.select("script,style,iframe,object,embed,svg,math").remove();
-        return finish(plain.body().wholeText(), thumbnail, false);
+        var cleaned = finish(plain.body().wholeText(), thumbnail, false);
+        return new Cleaned(cleaned.body(), normalizeBbcode(raw), cleaned.excerpt(), cleaned.thumbnailUrl());
     }
+
+    public String normalizeBbcode(String raw) { return SteamBbcodeNormalizer.normalize(raw); }
 
     public boolean hasLegacyMarkup(String text) {
         return text != null && (TAG.matcher(text).find() || CLAN_REFERENCE.matcher(text).find()

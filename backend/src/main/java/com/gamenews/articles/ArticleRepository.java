@@ -25,6 +25,15 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @Query("select a from Article a where a.id = :id")
     Optional<Article> findForModeration(@Param("id") long id);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("""
+        update Article a set a.bodyBbcode = :bodyBbcode, a.bodyFormat = :bodyFormat, a.version = a.version + 1
+        where a.id = :id and a.bodyBbcode is null
+        """)
+    int backfillBbcodeIfMissing(@Param("id") long id, @Param("bodyBbcode") String bodyBbcode,
+                               @Param("bodyFormat") Article.BodyFormat bodyFormat);
+
     @Query("""
         select a from Article a where a.source.id = :sourceId and a.id > :afterId
           and (locate('[', a.body) > 0 or locate('[', a.excerpt) > 0

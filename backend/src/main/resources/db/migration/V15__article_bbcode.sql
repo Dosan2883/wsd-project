@@ -1,0 +1,3 @@
+ALTER TABLE articles ADD COLUMN body_bbcode TEXT;
+ALTER TABLE articles ADD COLUMN body_format VARCHAR(16) NOT NULL DEFAULT 'PLAIN'
+    CHECK (body_format IN ('PLAIN', 'STEAM_BBCODE'));

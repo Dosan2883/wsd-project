@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
 import type { ArticleDetail, ArticlePage, Game } from './articles'
@@ -7,6 +7,8 @@ import SteamGamePicker from './SteamGamePicker'
 import ReportForm from './ReportForm'
 import ArticleComments from './ArticleComments'
 import ArticleReactions from './ArticleReactions'
+import SteamBbcodeRenderer from './SteamBbcodeRenderer'
+import { containsSteamImage } from './steamBbcode'
 import type { SteamGame } from './SteamGamePicker'
 
 function readRoute() {
@@ -114,6 +116,9 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   }
 
   const link = detail ? originalLink(detail.originalUrl) : null
+  const richBody = detail?.bodyFormat === 'STEAM_BBCODE' && detail.bodyBbcode?.trim() ? detail.bodyBbcode : null
+  const duplicateThumbnail = useMemo(() => Boolean(richBody && detail?.thumbnailUrl
+    && containsSteamImage(richBody, detail.thumbnailUrl)), [richBody, detail?.thumbnailUrl])
   const steamGame = games.find(game => String(game.steamAppId) === route.steamAppId)
   const remoteGame = route.steamAppId && !steamGame
   const selectedGame = remoteGame ? `steam-${route.steamAppId}` : (steamGame ? String(steamGame.id) : route.gameId)
@@ -165,10 +170,10 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
     {!loading && detail && <>
       <a href={listUrl(route.page)} className="back-to-list">← 글 목록으로</a>
       <article className="article-detail">
-        {trustedThumbnail(detail.thumbnailUrl) && <img key={detail.thumbnailUrl} className="detail-thumbnail" src={trustedThumbnail(detail.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
+        {!duplicateThumbnail && trustedThumbnail(detail.thumbnailUrl) && <img key={detail.thumbnailUrl} className="detail-thumbnail" src={trustedThumbnail(detail.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
         <div className="article-card-meta">{detail.game ? <a className="game-label" href={`#/games/${detail.game.id}`}>{detail.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
         <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{koreanDate(detail.publishedAt)} (한국 시간)</time></div>
-        <div className="article-body">{detail.body}</div>
+        {richBody ? <SteamBbcodeRenderer key={detail.id} bbcode={richBody} /> : <div className="article-body">{detail.body}</div>}
         {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">원문 보기 ↗</a>}
         <ArticleReactions key={detail.id} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
         <ReportForm key={`${detail.id}:${Boolean(token)}`} id={detail.id} token={token} onAuthFailure={onSessionExpired} />

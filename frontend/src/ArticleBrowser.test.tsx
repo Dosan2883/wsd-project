@@ -22,6 +22,7 @@ beforeEach(() => {
     if (input === '/api/auth/login') return reply(session)
     if (input === '/api/games') return reply([game])
     if (input === '/api/articles/1') return reply(article)
+    if (input === '/api/articles/1/reactions') return reply({ likeCount: 0, liked: false })
     if (input.startsWith('/api/articles/1/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
     return reply(list)
   }))
@@ -199,6 +200,7 @@ describe('비회원 뉴스 열람', () => {
       if (input === '/api/games') return reply([game])
       if (input === '/api/me') return reply({ code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.' }, 401)
       if (input === '/api/articles/1') return reply(article)
+      if (input === '/api/articles/1/reactions') return reply({ likeCount: 0, liked: false })
       return reply({ ...list, page: 1, totalPages: 2 })
     })
     const view = render(<App />)
@@ -215,5 +217,48 @@ describe('비회원 뉴스 열람', () => {
     expect(await screen.findByRole('heading', { name: article.title, level: 2 })).toBeInTheDocument()
     expect(window.location.hash).toBe(detailUrl)
     expect(readSession()).toBeNull()
+  })
+})
+
+describe('Steam BBCode 상세 본문', () => {
+  const image = 'https://clan.fastly.steamstatic.com/images/1/patch.jpg'
+
+  function richArticle(extra: Record<string, unknown> = {}) {
+    window.history.replaceState(null, '', '/#/articles/1')
+    vi.mocked(fetch).mockImplementation(async input => {
+      if (input === '/api/articles/1') return reply({ ...article, body: '호환용 평문 본문', bodyFormat: 'STEAM_BBCODE',
+        bodyBbcode: `[h1]패치 안내[/h1][b]서식 본문[/b][img]${image}[/img]`, thumbnailUrl: image, ...extra })
+      if (String(input).includes('/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
+      if (String(input).endsWith('/reactions')) return reply({ likeCount: 0, liked: false })
+      return reply(list)
+    })
+    return show()
+  }
+
+  it('원문 서식을 표시하고 본문에 있는 대표 이미지의 상단 중복을 생략한다', async () => {
+    const view = richArticle()
+    expect(await screen.findByRole('heading', { name: '패치 안내', level: 3 })).toBeInTheDocument()
+    expect(screen.getByText('서식 본문').tagName).toBe('STRONG')
+    expect(screen.queryByText('호환용 평문 본문')).not.toBeInTheDocument()
+    expect(view.container.querySelector('.detail-thumbnail')).toBeNull()
+    expect(view.container.querySelectorAll(`img[src="${image}"]`)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '좋아요 0' })).toBeInTheDocument()
+  })
+
+  it('기존 PLAIN 기사와 BBCode가 없는 기사는 평문으로 폴백한다', async () => {
+    const view = richArticle({ bodyFormat: 'PLAIN', bodyBbcode: '[b]사용하지 않는 서식[/b]' })
+    expect(await screen.findByText('호환용 평문 본문')).toBeInTheDocument()
+    expect(view.container.querySelector('.bb-content')).toBeNull()
+    view.unmount()
+    const empty = richArticle({ bodyBbcode: null })
+    expect(await screen.findByText('호환용 평문 본문')).toBeInTheDocument()
+    expect(empty.container.querySelector('.bb-content')).toBeNull()
+  })
+
+  it('다른 대표 이미지와 동영상 포스터는 본문 이미지 중복으로 오인하지 않는다', async () => {
+    const view = richArticle({ bodyBbcode: `[video mp4="https://video.steamstatic.com/clip.mp4" poster="${image}"][/video]` })
+    await screen.findByRole('heading', { name: article.title })
+    expect(view.container.querySelector('.detail-thumbnail')).toHaveAttribute('src', image)
+    expect(view.container.querySelector('video')).toHaveAttribute('poster', image)
   })
 })

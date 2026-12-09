@@ -19,7 +19,14 @@ public class ArticleStore {
                         @NotBlank @Size(max = 2048) String originalUrl,
                         @NotNull Instant publishedAt, boolean demo,
                         @NotBlank @Size(max = 600) String excerpt,
-                        @Size(max = 2048) String thumbnailUrl) {
+                        @Size(max = 2048) String thumbnailUrl,
+                        @Size(max = 200000) String bodyBbcode,
+                        @NotNull Article.BodyFormat bodyFormat) {
+        public Draft(Long sourceId, Long gameId, String externalId, String title, String body,
+                     String originalUrl, Instant publishedAt, boolean demo, String excerpt, String thumbnailUrl) {
+            this(sourceId, gameId, externalId, title, body, originalUrl, publishedAt, demo, excerpt, thumbnailUrl,
+                null, Article.BodyFormat.PLAIN);
+        }
         public Draft(Long sourceId, Long gameId, String externalId, String title, String body,
                      String originalUrl, Instant publishedAt, boolean demo) {
             this(sourceId, gameId, externalId, title, body, originalUrl, publishedAt, demo, TextExcerpt.of(body), null);
@@ -38,6 +45,8 @@ public class ArticleStore {
 
     public Stored store(Draft draft) {
         if (draft == null || !validator.validate(draft).isEmpty()) throw invalid();
+        if ((draft.bodyFormat() == Article.BodyFormat.STEAM_BBCODE) != (draft.bodyBbcode() != null)
+            || (draft.bodyBbcode() != null && draft.bodyBbcode().isBlank())) throw invalid();
         try {
             URI url = URI.create(draft.originalUrl());
             if (!("https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme()))
@@ -50,7 +59,7 @@ public class ArticleStore {
             } catch (IllegalArgumentException error) { throw invalid(); }
         }
         var existing = articles.findBySourceIdAndExternalId(draft.sourceId(), draft.externalId());
-        if (existing.isPresent()) return new Stored(existing.get().getId(), false);
+        if (existing.isPresent()) return duplicate(existing.get(), draft);
         var source = sources.findById(draft.sourceId()).orElseThrow(ArticleStore::invalid);
         var game = draft.gameId() == null ? null : games.findById(draft.gameId()).orElseThrow(ArticleStore::invalid);
         try {
@@ -58,9 +67,18 @@ public class ArticleStore {
         } catch (DataIntegrityViolationException error) {
             // 저장 트랜잭션이 끝난 뒤 다시 읽어 동시 수집의 유일 제약 충돌을 처리한다.
             var winner = articles.findBySourceIdAndExternalId(draft.sourceId(), draft.externalId());
-            if (winner.isPresent()) return new Stored(winner.get().getId(), false);
+            if (winner.isPresent()) return duplicate(winner.get(), draft);
             throw error;
         }
+    }
+
+    private Stored duplicate(Article existing, Draft draft) {
+        if (existing.getBodyBbcode() == null && draft.bodyBbcode() != null) {
+            // 분리되어 조회한 엔티티를 merge하지 않고 BBCode 두 열만 원자적으로 채운다.
+            // 재수집 중 변경된 숨김·분류·본문과 이미 채워진 BBCode를 덮어쓰지 않는다.
+            articles.backfillBbcodeIfMissing(existing.getId(), draft.bodyBbcode(), Article.BodyFormat.STEAM_BBCODE);
+        }
+        return new Stored(existing.getId(), false);
     }
 
     private static ApiException invalid() {

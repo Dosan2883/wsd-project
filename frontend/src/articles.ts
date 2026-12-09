@@ -3,7 +3,10 @@ export type ArticleSummary = {
   id: number; title: string; excerpt: string; game: Game | null
   source: { code: string; name: string }; publishedAt: string; demo: boolean; thumbnailUrl?: string | null
 }
-export type ArticleDetail = Omit<ArticleSummary, 'excerpt'> & { body: string; originalUrl: string; createdAt: string }
+export type ArticleDetail = Omit<ArticleSummary, 'excerpt'> & {
+  body: string; originalUrl: string; createdAt: string
+  bodyFormat?: 'PLAIN' | 'STEAM_BBCODE'; bodyBbcode?: string | null
+}
 export type ArticlePage = { items: ArticleSummary[]; page: number; size: number; totalElements: number; totalPages: number }
 
 export function koreanDate(value: string) {

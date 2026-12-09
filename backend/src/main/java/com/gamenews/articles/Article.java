@@ -7,6 +7,7 @@ import java.time.Instant;
 @Table(name = "articles")
 public class Article {
     public enum Status { PUBLISHED, HIDDEN }
+    public enum BodyFormat { PLAIN, STEAM_BBCODE }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -20,6 +21,10 @@ public class Article {
     private String title;
     @Column(nullable = false, columnDefinition = "text")
     private String body;
+    @Column(name = "body_bbcode", columnDefinition = "text")
+    private String bodyBbcode;
+    @Enumerated(EnumType.STRING) @Column(name = "body_format", nullable = false, length = 16)
+    private BodyFormat bodyFormat = BodyFormat.PLAIN;
     @Column(name = "original_url", nullable = false, length = 2048)
     private String originalUrl;
     @Column(name = "published_at", nullable = false)
@@ -44,6 +49,7 @@ public class Article {
         this.originalUrl = draft.originalUrl(); this.publishedAt = draft.publishedAt();
         this.createdAt = Instant.now(); this.status = Status.PUBLISHED; this.demo = draft.demo();
         this.excerpt = draft.excerpt(); this.thumbnailUrl = draft.thumbnailUrl();
+        if (draft.bodyFormat() == BodyFormat.STEAM_BBCODE) updateBbcode(draft.bodyBbcode());
     }
     public Long getId() { return id; }
     public Source getSource() { return source; }
@@ -51,6 +57,8 @@ public class Article {
     public String getExternalId() { return externalId; }
     public String getTitle() { return title; }
     public String getBody() { return body; }
+    public String getBodyBbcode() { return bodyBbcode; }
+    public BodyFormat getBodyFormat() { return bodyFormat; }
     public String getOriginalUrl() { return originalUrl; }
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getCreatedAt() { return createdAt; }
@@ -59,6 +67,12 @@ public class Article {
     public String getExcerpt() { return excerpt; }
     public String getThumbnailUrl() { return thumbnailUrl; }
     public long getVersion() { return version; }
+    public void updateBbcode(String value) {
+        if (bodyBbcode != null || value == null || value.isBlank()) return;
+        if (value.length() > 200000) throw new IllegalArgumentException("BBCode 본문이 너무 큽니다.");
+        bodyBbcode = value;
+        bodyFormat = BodyFormat.STEAM_BBCODE;
+    }
     public void setStatus(Status status) { this.status = status; }
     public void setGame(Game game) { this.game = game; }
 }

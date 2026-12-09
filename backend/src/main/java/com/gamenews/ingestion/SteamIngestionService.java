@@ -300,7 +300,9 @@ public class SteamIngestionService {
         if (!safeOriginal(url)) throw invalid();
         var clean = content.clean(text(item, "contents"));
         return store.store(new ArticleStore.Draft(source.getId(), game.getId(), gid.asText(),
-            content.title(text(item, "title")), clean.body(), url, Instant.ofEpochSecond(date.asLong()), false, clean.excerpt(), clean.thumbnailUrl()));
+            content.title(text(item, "title")), clean.body(), url, Instant.ofEpochSecond(date.asLong()), false,
+            clean.excerpt(), clean.thumbnailUrl(), clean.bodyBbcode(),
+            clean.bodyBbcode() == null ? Article.BodyFormat.PLAIN : Article.BodyFormat.STEAM_BBCODE));
     }
 
     private static final class GameResult {

@@ -32,11 +32,19 @@
 
 HTML은 jsoup으로 파싱하고 스크립트·삽입 객체·BBCode를 제거합니다. 평문 본문은 최대 100,000자, 저장 발췌는 최대 250 유니코드 문자입니다. 긴 본문만 생략 부호를 포함해 250자로 자릅니다. 첫 유효한 Steam 이미지를 썸네일로 사용하며 `{STEAM_CLAN_IMAGE}/...`는 `https://clan.fastly.steamstatic.com/images/...`로 바꿉니다. HTTPS Steam 이미지 호스트만 허용하고 이미지가 없거나 로드에 실패하면 숨깁니다.
 
+원문 서식은 별도 `body_bbcode`에 보존합니다. `SteamContent.Cleaned`는 `body`, `bodyBbcode`, `excerpt`, `thumbnailUrl`을 반환합니다. BBCode 정규화는 `{STEAM_CLAN_IMAGE}`·`{STEAM_CLAN_LOC_IMAGE}` 매크로를 확장하고 위험 HTML과 이벤트 속성을 제거하며, 구형 HTML의 문단·강조·링크·이미지·목록을 안전한 BBCode로 변환합니다. 입력 상한은 1,000,000자이며 정규화 결과가 200,000자를 초과하면 BBCode를 저장하지 않고 평문 형식으로 폴백합니다.
+
+`V15__article_bbcode.sql`의 `body_format`은 `PLAIN` 또는 `STEAM_BBCODE`입니다. 상세 API만 `bodyFormat`·`bodyBbcode`를 반환합니다. 본문 렌더링과 지원 태그·보안 규칙은 [기사 문서](articles.md#steam-bbcode-원문-표시)를 참고하세요.
+
 외부 ID는 문자열로 보존합니다. 게임 번호·발행 시각·공식 피드·필수값·원문 주소를 검사하고 잘못된 항목은 실패로 기록한 뒤 계속 처리합니다.
 
 ## 중복·장애·실행 이력
 
 외부 통신은 DB 트랜잭션 밖에서 수행합니다. 각 저장은 짧은 트랜잭션과 `(source_id, external_key)` 유일 제약을 사용합니다. 기존 기사 내용·숨김·게임 정정 상태를 덮어쓰지 않습니다. 기사 `@Version` 충돌은 409로 변환합니다.
+
+동일 기사를 다시 받으면 기존 `body_bbcode`가 비어 있고 새 BBCode가 있을 때만 `body_bbcode`·`body_format`을 채웁니다. 이 보강도 중복 1건으로 집계하며 `version`을 올립니다. 조건부 일괄 UPDATE로 두 형식 열만 변경하여 동시 백필이나 관리자 조치와 충돌해 기존 내용을 덮어쓰지 않게 합니다. 평문 재정제 경로는 계속 `body`·`excerpt`·썸네일만 보정하고 BBCode를 변경하지 않습니다.
+
+이 BBCode 변경의 테스트·빌드·서버·외부 API·마이그레이션 실행과 화면 확인은 계획의 AI 검증 금지 원칙에 따라 수행하지 않았습니다. 새 백엔드·프런트엔드 회귀 테스트 소스와 위 기사 문서의 직접 확인 절차를 개발자가 실행해야 합니다.
 
 기본 요청 제한은 본문 수신까지 10초, 최대 재시도 2회, 응답 상한 4MiB입니다. 연결 실패·시간 초과·429·5xx만 재시도합니다. 다른 4xx나 깨진 JSON은 반복하지 않습니다. `Retry-After`를 반영하며 30초를 넘는 대기는 실패 이력으로 남깁니다. 같은 프로세스는 안내 시각까지 다른 게임의 후속 요청도 보내지 않습니다.
 

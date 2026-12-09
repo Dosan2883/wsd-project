@@ -158,7 +158,10 @@ class IngestionIntegrationTest {
         assertThat(repaired.getBody()).isEqualTo("공지 본문");
         assertThat(repaired.getExcerpt()).isEqualTo("공지 본문");
         assertThat(repaired.getThumbnailUrl()).isEqualTo("https://clan.fastly.steamstatic.com/images/42/patch.png");
-        assertThat(repaired.getVersion()).isEqualTo(version + 1);
+        // 평문 보정과 BBCode 백필은 각각 버전을 올리고 관리자 상태는 그대로 보존한다.
+        assertThat(repaired.getVersion()).isEqualTo(version + 2);
+        assertThat(repaired.getBodyFormat()).isEqualTo(Article.BodyFormat.STEAM_BBCODE);
+        assertThat(repaired.getBodyBbcode()).isEqualTo("[b]새 소식[/b]");
         var untouched = articles.findById(otherId).orElseThrow();
         assertThat(untouched.getBody()).isEqualTo(legacyBody);
         assertThat(untouched.getVersion()).isEqualTo(otherBefore.getVersion());

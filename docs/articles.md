@@ -25,15 +25,59 @@
 | 메서드·경로 | 응답 |
 | --- | --- |
 | `GET /api/articles?page=0&size=20&steamAppId=105600&gameName=Terraria` | 필요 시 선택 게임을 수집한 뒤 `items`, `page`, `size`, `totalElements`, `totalPages` 반환 |
-| `GET /api/articles/{id}` | `id`, `title`, `body`, `game`, `source`, `originalUrl`, `publishedAt`, `createdAt`, `demo` |
+| `GET /api/articles/{id}` | `id`, `title`, `body`, `bodyFormat`, `bodyBbcode`, `game`, `source`, `originalUrl`, `publishedAt`, `createdAt`, `demo` |
 | `GET /api/games` | 내부 ID·게임명·Steam AppID 목록 |
 | `GET /api/games/steam?q=Terraria&page=0` | Steam 게임명·AppID, 페이지 정보. Steam 상점 조회 실패 시 503 |
 
 목록 항목은 상세의 본문 대신 `excerpt`를 포함합니다. 검색은 제목 부분 일치이며 대소문자를 구분하지 않고 `%`, `_`, `!`도 실제 문자로 검색합니다. `page`는 0부터, `size`는 1–50(기본 20), `q`는 최대 100자입니다. 프런트엔드는 페이지당 10건을 요청합니다. 발행 시각 내림차순, 같은 시각에서는 내부 ID 내림차순으로 정렬합니다. 잘못된 인자는 400 `INVALID_PARAMETER`, 빈 검색 결과는 200과 빈 `items`입니다.
 
-`PUBLISHED`만 목록·상세에 노출합니다. 게임 필터는 내부 `gameId` 또는 `steamAppId`로 적용할 수 있습니다. 게임 연결이 없는 글은 전체 목록에서 ‘미분류’로 표시되고 게임 필터를 선택하면 제외됩니다. 숨김 글과 존재하지 않는 글의 상세는 모두 404 `ARTICLE_NOT_FOUND`이며 화면에서 목록으로 돌아가는 링크를 표시합니다. 본문은 일반 텍스트로 표시합니다.
+`PUBLISHED`만 목록·상세에 노출합니다. 게임 필터는 내부 `gameId` 또는 `steamAppId`로 적용할 수 있습니다. 게임 연결이 없는 글은 전체 목록에서 ‘미분류’로 표시되고 게임 필터를 선택하면 제외됩니다. 숨김 글과 존재하지 않는 글의 상세는 모두 404 `ARTICLE_NOT_FOUND`이며 화면에서 목록으로 돌아가는 링크를 표시합니다. 본문은 형식 정보와 BBCode 원문이 있으면 아래 렌더러를 사용하고, 없으면 기존 평문으로 표시합니다.
 
 게임을 지정한 조회는 직전 수집 결과에 따라 Steam 공지를 갱신합니다. Steam 연결 실패 시 저장된 공개 뉴스만 반환합니다. 동작 기준은 [온디맨드 수집 개선 가이드](https://app.notion.com/p/41dbcc84e50e81b19ea5d50490000c22)입니다.
+
+## Steam BBCode 원문 표시
+
+기준은 [Steam BBCode 원문 그대로 렌더링 구현 계획](https://app.notion.com/p/430bcc84e50e8169a968fcd62700f675)입니다. 상세 API에 `bodyFormat: "PLAIN" | "STEAM_BBCODE"`, `bodyBbcode: string | null`을 추가합니다. 기존 `body`, 목록의 `excerpt`, 신고 스냅샷에는 평문을 계속 사용하며 목록 응답에는 큰 BBCode 원문을 넣지 않습니다.
+
+`bodyFormat`이 `STEAM_BBCODE`이고 `bodyBbcode`가 있으면 TypeScript 토크나이저·AST 파서와 선언적 React 컴포넌트로 출력합니다. `dangerouslySetInnerHTML`은 사용하지 않습니다. 두 필드가 없거나 평문 형식인 기존 응답은 기존 `body`를 출력합니다. 유효한 본문 이미지에 대표 썸네일과 같은 URL이 포함되어 있으면 상단 대표 이미지의 중복 출력을 생략합니다.
+
+| BBCode | 표시 방식 |
+| --- | --- |
+| `h1`–`h6`, `p`, `hr` | 기사 제목 아래의 제목 계층, 문단, 구분선 |
+| `b`, `i`, `u`, `s`/`strike`, `code`, `noparse` | 인라인 서식과 코드·리터럴 텍스트 |
+| `list`, `olist`, `*`, `li` | 순서 없는·있는 목록. 생략된 항목 닫기를 처리 |
+| `quote`, `spoiler`, `expand`, `callout` | 작성자 인용, 공개 버튼, 접기·펼치기, 강조 박스 |
+| `table`, `tr`, `th`, `td` | 가로 스크롤 가능한 표 |
+| `url`, `dynamiclink` | 안전한 외부 링크 |
+| `img`, `carousel` | 지연 로드 이미지와 이전·다음 이동 |
+| `video` | 재생 조작 버튼이 있는 Steam 영상, 강제 자동재생 없음 |
+| `previewyoutube`, `youtube` | 미리보기 이미지·외부 링크. 재생 버튼을 누른 뒤 임베드 로드 |
+
+일반 링크는 인증 정보가 없는 HTTP·HTTPS만 허용합니다. 본문 이미지·영상은 HTTPS와 `steamstatic.com`, `steamusercontent.com` 및 그 하위 호스트, 정확한 `steamcdn-a.akamaihd.net`만 허용합니다. YouTube ID는 11자리 영문·숫자·밑줄·하이픈만 받고 임베드 주소는 `youtube-nocookie.com`으로 고정합니다. 원시 HTML은 서버에서 정규화하고 프런트엔드에서는 React 텍스트 이스케이프와 URL 재검사로 처리합니다. 이미지 로드 실패는 숨기며 표와 미디어는 작은 화면에서도 본문 폭을 넘지 않게 합니다.
+
+이스케이프된 `\[`·`\]`는 문자로 표시하고 `noparse` 내부는 추가 파싱하지 않습니다. 미지원 태그는 마커를 제거하고 안쪽 텍스트를 보존합니다. 파서는 입력 크기 200,000자, 중첩 16단계, AST 노드 5,000개로 제한하며 잘못된 태그로 예외가 나거나 HTML이 실행되는 경로를 만들지 않습니다.
+
+현재 최신 V14 다음 순번으로 `V15__article_bbcode.sql`을 추가했습니다. 기존 행은 `body_format=PLAIN`, `body_bbcode=NULL`이며 이전 마이그레이션은 수정하지 않습니다. 재수집에서 BBCode가 없는 동일 기사에만 두 필드를 원자적으로 채우고 버전을 올립니다. 중복 집계는 유지하며 기존 BBCode·평문·제목·발행 시각·관리자 숨김·게임 분류를 덮어쓰지 않습니다.
+
+번역 기능을 연결할 때는 원문 모드에 BBCode 렌더러를, 번역 모드에는 평문 `body`를 번역한 결과를 사용합니다. 번역 화면은 서식·이미지·영상이 원문에 있음을 안내하고 원문 전환을 제공하는 정책입니다. 이번 변경은 앞서 원상복구한 번역 API를 추가하지 않습니다. 파서의 `mapTextNodes`는 이후 구조 보존 번역에 사용할 수 있는 인터페이스입니다.
+
+### 개발자 직접 확인
+
+계획의 AI 검증 금지 원칙에 따라 아래 테스트·빌드·서버·마이그레이션·화면 확인은 실행하지 않았습니다. 테스트 코드는 개발자가 직접 실행하고 결과를 판정해야 합니다.
+
+```powershell
+cd backend
+.\mvnw.cmd test
+cd ../frontend
+npm test
+npm run build
+```
+
+1. 기존 V14 DB에서 V15를 적용하여 평문·제목·발췌·숨김·게임 분류가 유지되고 새 형식은 `PLAIN`인지 확인합니다.
+2. Baldur's Gate 3·CS2 등의 공지를 재수집하여 중복 집계가 유지되면서 BBCode만 채워지는지 확인합니다. 숨기거나 분류를 정정한 기사도 같은 상태여야 합니다.
+3. 상세 화면에서 제목·강조·목록·표·이미지·Steam 영상·YouTube 프리뷰를 확인합니다. 프리뷰 버튼을 누르기 전에는 YouTube iframe이 없어야 합니다.
+4. 캐러셀·스포일러·접기 버튼을 키보드와 마우스로 조작하고, 이미지 실패·모바일 표 넘침·대표 썸네일 중복 억제를 확인합니다.
+5. 악성 URL·원시 스크립트·중첩 상한·깨진 태그·이스케이프 대괄호가 포함된 회귀 테스트를 확인합니다. 기존 평문 기사·목록·신고·좋아요·댓글도 유지되어야 합니다.
 
 ## 뉴스 좋아요·게임 즐겨찾기·마이페이지
 
