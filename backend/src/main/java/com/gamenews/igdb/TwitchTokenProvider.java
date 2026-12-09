@@ -22,12 +22,19 @@ public class TwitchTokenProvider {
     private String token;
     private Instant expiresAt = Instant.EPOCH;
 
-    @Autowired
     public TwitchTokenProvider(IgdbProperties properties, ObjectMapper json) {
         this(properties, json, ENDPOINT, Clock.systemUTC(), new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(), 2 * 1024 * 1024));
     }
+    @Autowired
+    public TwitchTokenProvider(IgdbProperties properties, ObjectMapper json, ExternalHttpSupport http) {
+        this(properties, json, ENDPOINT, Clock.systemUTC(), http);
+    }
     TwitchTokenProvider(IgdbProperties properties, ObjectMapper json, URI endpoint, Clock clock, ExternalHttpSupport http) {
-        this.properties = properties; this.json = json; this.endpoint = endpoint; this.clock = clock; this.http = http;
+        this.properties = properties;
+        this.json = json;
+        this.endpoint = endpoint;
+        this.clock = clock;
+        this.http = http;
     }
     public String accessToken() {
         if (!properties.available()) throw new IgdbException("IGDB 동기화가 비활성화되었거나 인증 설정이 없습니다.");
@@ -39,7 +46,7 @@ public class TwitchTokenProvider {
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMillis(properties.getTimeoutMs()))
                 .header("Accept", "application/json").header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8)).build();
-            var response = http.send(request);
+            var response = http.send(request, () -> () -> {}, properties.getMaxRetries(), 2 * 1024 * 1024);
             if (response.statusCode() != 200) throw new IgdbException("Twitch 인증에 실패했습니다. 서버 인증 설정을 확인해 주세요.");
             try {
                 var body = json.readTree(response.body());

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
+import { useAbortableAction } from './useAbortableAction'
 
 export default function GameBookmarkButton({ gameId, bookmarked, token, onAuthFailure, onChange }: {
   gameId: number; bookmarked: boolean; token?: string; onAuthFailure: (failure: ApiError) => void
@@ -8,18 +9,18 @@ export default function GameBookmarkButton({ gameId, bookmarked, token, onAuthFa
   const [active, setActive] = useState(bookmarked)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const mutation = useRef<AbortController | null>(null)
+  const mutation = useAbortableAction()
 
   useEffect(() => {
     setActive(bookmarked); setPending(false); setError('')
-    mutation.current = null
-    return () => { mutation.current?.abort(); mutation.current = null }
-  }, [gameId, bookmarked, token])
+    mutation.cancel()
+    return mutation.cancel
+  }, [gameId, bookmarked, token, mutation.cancel])
 
   async function toggle() {
-    if (!token || mutation.current) return
-    const controller = new AbortController()
-    mutation.current = controller
+    if (!token) return
+    const controller = mutation.start()
+    if (!controller) return
     setPending(true); setError('')
     try {
       const result = await api<{ gameId: number; bookmarked: boolean }>(`/games/${gameId}/bookmark`, {
@@ -28,11 +29,11 @@ export default function GameBookmarkButton({ gameId, bookmarked, token, onAuthFa
       if (!controller.signal.aborted) { setActive(result.bookmarked); onChange?.(result.bookmarked) }
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '게임 즐겨찾기를 저장하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     } finally {
-      if (mutation.current === controller) mutation.current = null
+      mutation.finish(controller)
       if (!controller.signal.aborted) setPending(false)
     }
   }

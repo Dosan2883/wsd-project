@@ -19,7 +19,7 @@ server:
     include-message: never
     include-stacktrace: never
 auth:
-  jwt-secret: ${JWT_SECRET}
+  jwt-secret: ${JWT_SECRET:}
   issuer: game-news-api
   audience: game-news-web
   ttl-seconds: 1800

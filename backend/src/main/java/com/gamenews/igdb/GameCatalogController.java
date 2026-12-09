@@ -20,6 +20,7 @@ public class GameCatalogController {
         @RequestParam(defaultValue = "false") boolean onlyDiscounted,
         @RequestParam(defaultValue = "news_desc") String sort,
         @RequestParam(required = false) String country, @AuthenticationPrincipal Jwt jwt) {
+        // 기존 API 요청을 보존하는 별칭이며 신규 클라이언트는 onSale을 사용한다.
         return service.list(page, size, q, genre, onSale || onlyDiscounted, sort, country,
             jwt == null ? null : Long.parseLong(jwt.getSubject()));
     }

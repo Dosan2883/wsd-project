@@ -1,4 +1,9 @@
 .cache/
+
+# 로컬 개인 메모 및 보관용 과제 산출물은 실행 소스가 아니다.
+/절대로 깃허브에 올리지마.txt
+/tmp/
+/output/
 .env
 **/target/
 **/node_modules/

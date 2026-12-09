@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import type { ArticleSummary, Game } from './articles'
 import { koreanDate, safeHttpsLink, trustedThumbnail } from './articles'
 import GamePriceCard from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
 import GameBookmarkButton from './GameBookmarkButton'
+import { useHashChange } from './useHashChange'
 
 type Company = { name: string; websiteUrl: string | null }
 export type GameDetail = Game & {
@@ -36,21 +37,10 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
   const [error, setError] = useState<ApiError | null>(null)
   const [retry, setRetry] = useState(0)
   const [failedCover, setFailedCover] = useState<string | null>(null)
-  const request = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    const update = () => {
-      const nextId = readGameId()
-      if (nextId !== gameId) request.current?.abort()
-      setGameId(nextId)
-    }
-    window.addEventListener('hashchange', update)
-    return () => window.removeEventListener('hashchange', update)
-  }, [gameId])
+  useHashChange(() => setGameId(readGameId()))
 
   useEffect(() => {
     const controller = new AbortController()
-    request.current = controller
     setLoading(true); setError(null); setGame(null); setFailedCover(null)
     async function load() {
       try {
@@ -59,8 +49,8 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
         if (!controller.signal.aborted) setGame(result)
       } catch (caught) {
         if (controller.signal.aborted) return
-        const failure = caught as ApiError
-        if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(failure)
+        const failure = toApiError(caught, '게임 정보를 불러오지 못했습니다.')
+        if (token && isAuthFailure(failure)) onAuthFailure(failure)
         else setError(failure)
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }

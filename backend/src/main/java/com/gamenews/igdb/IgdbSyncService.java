@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;
 import com.gamenews.auth.ApiException;
-import java.net.URI;
+import com.gamenews.common.SafeUrls;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -39,9 +39,14 @@ public class IgdbSyncService {
 
     public IgdbSyncService(GameRepository games, CompanyRepository companies, GameCompanyRepository relations,
                            IgdbGateway gateway, IgdbProperties properties, ObjectMapper json, PlatformTransactionManager transactions) {
-        this.games = games; this.companies = companies; this.relations = relations;
-        this.gateway = gateway; this.properties = properties; this.json = json;
-        read = new TransactionTemplate(transactions); read.setReadOnly(true);
+        this.games = games;
+        this.companies = companies;
+        this.relations = relations;
+        this.gateway = gateway;
+        this.properties = properties;
+        this.json = json;
+        read = new TransactionTemplate(transactions);
+        read.setReadOnly(true);
         read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         write = new TransactionTemplate(transactions);
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -101,7 +106,11 @@ public class IgdbSyncService {
                     data = gateway.fetch(batch.stream().map(Target::steamAppId).toList());
                     if (data == null) throw new IllegalStateException();
                 } catch (RuntimeException error) {
-                    for (var target : batch) { recordFailure(target, FETCH_ERROR); errors.add(new SyncError(target.id(), FETCH_ERROR)); failed++; }
+                    for (var target : batch) {
+                        recordFailure(target, FETCH_ERROR);
+                        errors.add(new SyncError(target.id(), FETCH_ERROR));
+                        failed++;
+                    }
                     continue;
                 }
                 var duplicateIds = new HashSet<Long>();
@@ -114,13 +123,16 @@ public class IgdbSyncService {
                     try {
                         var metadata = data.get(target.steamAppId());
                         if (metadata == null || duplicateIds.contains(metadata.igdbId())) {
-                            write.executeWithoutResult(status -> game(target.id()).markIgdbUnmapped()); unmapped++;
+                            write.executeWithoutResult(status -> game(target.id()).markIgdbUnmapped());
+                            unmapped++;
                         } else {
                             boolean saved = Boolean.TRUE.equals(write.execute(status -> save(target, metadata)));
                             if (saved) synced++; else unmapped++;
                         }
                     } catch (RuntimeException error) {
-                        recordFailure(target, SAVE_ERROR); errors.add(new SyncError(target.id(), SAVE_ERROR)); failed++;
+                        recordFailure(target, SAVE_ERROR);
+                        errors.add(new SyncError(target.id(), SAVE_ERROR));
+                        failed++;
                     }
                 }
             }
@@ -134,7 +146,10 @@ public class IgdbSyncService {
         if (metadata.igdbId() <= 0) throw new IllegalArgumentException();
         var game = game(target.id());
         var mapped = games.findByIgdbId(metadata.igdbId());
-        if (mapped.isPresent() && !mapped.get().getId().equals(game.getId())) { game.markIgdbUnmapped(); return false; }
+        if (mapped.isPresent() && !mapped.get().getId().equals(game.getId())) {
+            game.markIgdbUnmapped();
+            return false;
+        }
         Instant now = Instant.now();
         game.syncIgdb(metadata.igdbId(), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
             encodeNames(json, metadata.genres(), 500), encodeNames(json, metadata.platforms(), 500), safeUrl(metadata.officialUrl()), now);
@@ -154,7 +169,8 @@ public class IgdbSyncService {
             company = companies.saveAndFlush(company);
             relations.save(new GameCompany(game, company, item.developer(), item.publisher(), item.supporting()));
         }
-        games.flush(); relations.flush();
+        games.flush();
+        relations.flush();
         return true;
     }
 
@@ -169,7 +185,10 @@ public class IgdbSyncService {
             String name = clean(value, 200);
             if (name == null || kept.contains(name)) continue;
             kept.add(name);
-            if (encode(json, kept).length() > maxLength) { kept.removeLast(); break; }
+            if (encode(json, kept).length() > maxLength) {
+                kept.removeLast();
+                break;
+            }
         }
         return encode(json, kept);
     }
@@ -180,12 +199,8 @@ public class IgdbSyncService {
     static String clean(String value, int max) {
         return value == null || value.isBlank() ? null : TextExcerpt.limit(value.strip(), max);
     }
-    static String coverId(String value) { return value != null && value.matches("[A-Za-z0-9_-]{1,120}") ? value : null; }
+    static String coverId(String value) { return GameMetadataFormatter.validCoverImageId(value); }
     static String safeUrl(String value) {
-        if (value == null || value.length() > 2048) return null;
-        try {
-            var uri = URI.create(value);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null ? value : null;
-        } catch (IllegalArgumentException error) { return null; }
+        return SafeUrls.https(value, 2048);
     }
 }

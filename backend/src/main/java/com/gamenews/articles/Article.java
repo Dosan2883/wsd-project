@@ -44,11 +44,18 @@ public class Article {
 
     protected Article() {}
     Article(Source source, Game game, ArticleStore.Draft draft) {
-        this.source = source; this.game = game; this.externalId = draft.externalId();
-        this.title = draft.title().strip(); this.body = draft.body().strip();
-        this.originalUrl = draft.originalUrl(); this.publishedAt = draft.publishedAt();
-        this.createdAt = Instant.now(); this.status = Status.PUBLISHED; this.demo = draft.demo();
-        this.excerpt = draft.excerpt(); this.thumbnailUrl = draft.thumbnailUrl();
+        this.source = source;
+        this.game = game;
+        this.externalId = draft.externalId();
+        this.title = draft.title().strip();
+        this.body = draft.body().strip();
+        this.originalUrl = draft.originalUrl();
+        this.publishedAt = draft.publishedAt();
+        this.createdAt = Instant.now();
+        this.status = Status.PUBLISHED;
+        this.demo = false;
+        this.excerpt = draft.excerpt();
+        this.thumbnailUrl = draft.thumbnailUrl();
         if (draft.bodyFormat() == BodyFormat.STEAM_BBCODE) updateBbcode(draft.bodyBbcode());
     }
     public Long getId() { return id; }

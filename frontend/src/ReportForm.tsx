@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { reasonLabels, targetLabels } from './reports'
 import type { Report, ReportReason, TargetType } from './reports'
 
@@ -33,8 +33,8 @@ export default function ReportForm({ id, token, onAuthFailure, targetType = 'ART
       if (!controller.signal.aborted) setSent(true)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '신고를 접수하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     } finally {
       request.current = null

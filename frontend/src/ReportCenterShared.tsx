@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate } from './articles'
 import type { Game } from './articles'
 import { actionLabels, commentStatuses, reasonLabels, statusLabels, targetLabels, userStatuses } from './reports'
-import type { ActionKind, InboxItem, ModerationAction, Report, ReportDetail, ReportStatus, ResultPage, UserSnapshot } from './reports'
+import type { ActionKind, ModerationAction, Report, ReportDetail, UserSnapshot } from './reports'
 import AdminActionForm from './AdminActionForm'
+import Pagination from './Pagination'
 
-type Access = { token: string; onAuthFailure: (failure: ApiError) => void }
+export type Access = { token: string; onAuthFailure: (failure: ApiError) => void }
 
-function isAuthFailure(failure: ApiError) {
-  return failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED'
-}
-
-function useReportData<T>(path: string | null, { token, onAuthFailure }: Access) {
+export function useReportData<T>(path: string | null, { token, onAuthFailure }: Access) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: string } | null>(null)
   const [refresh, setRefresh] = useState(0)
   useEffect(() => {
@@ -21,8 +18,9 @@ function useReportData<T>(path: string | null, { token, onAuthFailure }: Access)
     const controller = new AbortController()
     api<T>(path, { token, signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) setResult({ path, data })
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
+      const failure = toApiError(caught, '신고 정보를 불러오지 못했습니다.')
       if (isAuthFailure(failure)) onAuthFailure(failure)
       else setResult({ path, error: failure.message })
     })
@@ -33,23 +31,20 @@ function useReportData<T>(path: string | null, { token, onAuthFailure }: Access)
   return { ...(result && result.path === path ? result : null), reload }
 }
 
-function LoadNotice({ error, reload }: { error?: string; reload: () => void }) {
+export function LoadNotice({ error, reload }: { error?: string; reload: () => void }) {
   return error ? <div className="news-state">
     <p className="error" role="alert">{error}</p>
     <button type="button" className="filter-button" onClick={reload}>다시 시도</button>
   </div> : <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />불러오는 중입니다…</p>
 }
 
-function Pages({ page, totalPages, go }: { page: number; totalPages: number; go: (page: number) => void }) {
+export function Pages({ page, totalPages, go }: { page: number; totalPages: number; go: (page: number) => void }) {
   if (page === 0 && totalPages <= 1) return null
-  return <nav className="pagination" aria-label="신고 페이지">
-    <button type="button" className="filter-button" disabled={page === 0} onClick={() => go(page - 1)}>이전</button>
-    <span aria-current="page">{page + 1} 페이지</span>
-    <button type="button" className="filter-button" disabled={page + 1 >= totalPages} onClick={() => go(page + 1)}>다음</button>
-  </nav>
+  return <Pagination page={page} totalPages={totalPages} label="신고 페이지" onPageChange={go}
+    pageLabel={current => `${current + 1} 페이지`} />
 }
 
-function ReportEntry({ report, count, onOpen }: { report: Report; count?: number; onOpen?: () => void }) {
+export function ReportEntry({ report, count, onOpen }: { report: Report; count?: number; onOpen?: () => void }) {
   const title = report.targetType === 'ARTICLE' ? report.targetSnapshot.title : `${targetLabels[report.targetType]} #${report.targetId}`
   return <li className="report-entry">
     <div className="report-badges">
@@ -60,53 +55,6 @@ function ReportEntry({ report, count, onOpen }: { report: Report; count?: number
     <p>{reasonLabels[report.reasonCode]} · <time dateTime={report.createdAt}>{koreanDate(report.createdAt)}</time></p>
     {report.resolutionNote && <p className="report-text">처리 사유 · {report.resolutionNote}</p>}
   </li>
-}
-
-export function MyReports(props: Access) {
-  const [page, setPage] = useState(0)
-  const { data, error, reload } = useReportData<ResultPage<Report>>(`/me/reports?page=${page}`, props)
-  return <main className="news-layout report-layout">
-    <h1>내 신고</h1>
-    {!data ? <LoadNotice error={error} reload={reload} /> : <>
-      {data.items.length > 0 ? <ul className="report-list">{data.items.map(report => <ReportEntry key={report.id} report={report} />)}</ul>
-        : <p className="news-state">이 페이지에 표시할 신고가 없습니다.</p>}
-      <Pages page={page} totalPages={data.totalPages} go={setPage} />
-    </>}
-  </main>
-}
-
-export function ReportInbox(props: Access) {
-  const [status, setStatus] = useState<ReportStatus | ''>('OPEN')
-  const [sort, setSort] = useState('LATEST')
-  const [page, setPage] = useState(0)
-  const [selected, setSelected] = useState<number | null>(null)
-  const params = new URLSearchParams({ sort, page: String(page) })
-  if (status) params.set('status', status)
-  const { data, error, reload } = useReportData<ResultPage<InboxItem>>(
-    selected === null ? `/admin/reports?${params}` : null, props)
-
-  function open(id: number) { setSelected(id); reload() }
-
-  if (selected !== null) return <ReportDetailScreen id={selected} goBack={() => setSelected(null)} {...props} />
-
-  return <main className="news-layout report-layout">
-    <div className="report-heading"><h1>신고 관리</h1><a className="filter-button" href="#/moderation-actions">처리 이력</a></div>
-    <div className="report-filters">
-      <label>신고 상태 <select value={status} onChange={event => { setStatus(event.target.value as ReportStatus | ''); setPage(0) }}>
-        <option value="">전체 상태</option>
-        {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>정렬 <select value={sort} onChange={event => { setSort(event.target.value); setPage(0) }}>
-        <option value="LATEST">최신순</option><option value="MOST_REPORTED">다수 신고순</option>
-      </select></label>
-    </div>
-    {!data ? <LoadNotice error={error} reload={reload} /> : <>
-      {data.items.length > 0 ? <ul className="report-list">{data.items.map(({ report, reportCount }) =>
-        <ReportEntry key={report.id} report={report} count={reportCount} onOpen={() => open(report.id)} />)}</ul>
-        : <p className="news-state">이 페이지에 표시할 신고가 없습니다.</p>}
-      <Pages page={page} totalPages={data.totalPages} go={setPage} />
-    </>}
-  </main>
 }
 
 function TargetComparison({ heading, state }: { heading: string; state: ReportDetail['current'] | UserSnapshot }) {
@@ -130,7 +78,7 @@ function TargetComparison({ heading, state }: { heading: string; state: ReportDe
   </section>
 }
 
-function ReportDetailScreen({ id, goBack, ...access }: Access & { id: number; goBack: () => void }) {
+export function ReportDetailScreen({ id, goBack, ...access }: Access & { id: number; goBack: () => void }) {
   const { data, error, reload } = useReportData<ReportDetail>(`/admin/reports/${id}`, access)
   const [updated, setUpdated] = useState<ReportDetail | null>(null)
   const detail = updated ?? data
@@ -188,7 +136,7 @@ function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }:
       if (!controller.signal.aborted) onComplete(result)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
+      const failure = toApiError(caught, '신고 처리를 완료하지 못했습니다.')
       if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure)
     } finally {
@@ -222,31 +170,6 @@ function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }:
   </form>
 }
 
-export function ModerationHistory(props: Access) {
-  const [page, setPage] = useState(0)
-  const [notice, setNotice] = useState('')
-  const { data, error, reload } = useReportData<ResultPage<ModerationAction>>(`/admin/moderation-actions?page=${page}`, props)
-  return <main className="news-layout report-layout">
-    <a className="text-button back-to-list" href="#/reports">← 신고함으로</a>
-    <h1>신고 처리 이력</h1>
-    {notice && <p className="notice" role="status">{notice}</p>}
-    {!data ? <LoadNotice error={error} reload={reload} /> : <>
-      {data.items.length > 0 ? <ul className="report-list">{data.items.map(entry => <li className="report-entry" key={entry.id}>
-        <h2>{actionLabels[entry.action]} · {entry.beforeState.article?.title ?? `${targetLabels[entry.targetType]} #${entry.targetId}`}</h2>
-        <p>조치 #{entry.id} · {entry.reportId === null ? '직접 관리' : `신고 #${entry.reportId}`} · 관리자 #{entry.actorId} · <time dateTime={entry.createdAt}>{koreanDate(entry.createdAt)}</time></p>
-        {entry.previousActionId !== null && <p>이전 조치 #{entry.previousActionId} 복구</p>}
-        <p className="report-text">{entry.reason}</p>
-        {entry.beforeState.reportStatus && entry.afterState.reportStatus && <p>{statusLabels[entry.beforeState.reportStatus]} → {statusLabels[entry.afterState.reportStatus]}</p>}
-        <p>{actionState(entry, 'beforeState')} → {actionState(entry, 'afterState')}</p>
-        {entry.action === 'RECLASSIFY_ARTICLE' && <p>{entry.beforeState.article?.gameName ?? '미분류'} → {entry.afterState.article?.gameName}</p>}
-        {!data.items.some(later => later.id > entry.id && later.targetType === entry.targetType && later.targetId === entry.targetId) && <RestoreAction
-          entry={entry} {...props} onComplete={() => { setNotice('복구가 저장되었습니다.'); reload() }} onRefresh={reload} />}
-      </li>)}</ul> : <p className="news-state">이 페이지에 표시할 처리 이력이 없습니다.</p>}
-      <Pages page={page} totalPages={data.totalPages} go={setPage} />
-    </>}
-  </main>
-}
-
 function actionState(entry: ModerationAction, side: 'beforeState' | 'afterState') {
   const state = entry[side]
   if (state.article) return state.article.status === 'PUBLISHED' ? '공개' : '숨김'
@@ -255,7 +178,7 @@ function actionState(entry: ModerationAction, side: 'beforeState' | 'afterState'
   return '상태 기록 없음'
 }
 
-function RestoreAction({ entry, onComplete, onRefresh, ...access }: Access & {
+export function RestoreAction({ entry, onComplete, onRefresh, ...access }: Access & {
   entry: ModerationAction; onComplete: () => void; onRefresh: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -275,4 +198,8 @@ function RestoreAction({ entry, onComplete, onRefresh, ...access }: Access & {
     version={target.version} previousActionId={entry.id} label={target.label} onComplete={onComplete}
     onCancel={() => setOpen(false)} onRefresh={onRefresh} />
     : <button className="filter-button" type="button" onClick={() => setOpen(true)}>{target.label}</button>
+}
+
+export function actionStateText(entry: ModerationAction) {
+  return <>{actionState(entry, 'beforeState')} → {actionState(entry, 'afterState')}</>
 }

@@ -1,3 +1,5 @@
+import type { PageResponse } from './api'
+
 export const reasonLabels = {
   WRONG_GAME: '게임 분류 오류',
   INAPPROPRIATE: '부적절한 내용',
@@ -41,7 +43,7 @@ export type ModerationAction = {
   targetType: TargetType; targetId: number
   beforeState: AuditState; afterState: AuditState
 }
-export type ResultPage<T> = { items: T[]; page: number; size: number; totalElements: number; totalPages: number }
+export type ResultPage<T> = PageResponse<T>
 
 export type ManagedUser = UserState & { email: string; role: 'USER' | 'ADMIN' }
 export type AdministrativeResult = { targetType: TargetType; targetId: number; version: number; status: string; actionId: number }

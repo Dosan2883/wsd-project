@@ -1,10 +1,16 @@
 package com.gamenews.articles;
 
 import com.gamenews.ingestion.SteamIngestionService;
+import com.gamenews.ingestion.SteamProperties;
 import com.gamenews.auth.ApiException;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ConcurrentHashMap;
 import jakarta.validation.constraints.*;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -14,10 +20,18 @@ import org.springframework.web.bind.annotation.*;
 public class ArticleController {
     private final ArticleService service;
     private final SteamIngestionService ingestion;
+    private final ArticleRepository articles;
+    private final Executor executor;
+    private final SteamProperties steamProperties;
+    private final Set<Long> pendingCollections = ConcurrentHashMap.newKeySet();
 
-    public ArticleController(ArticleService service, SteamIngestionService ingestion) {
+    public ArticleController(ArticleService service, SteamIngestionService ingestion, ArticleRepository articles,
+                             @Qualifier("syncTaskExecutor") Executor executor, SteamProperties steamProperties) {
         this.service = service;
         this.ingestion = ingestion;
+        this.articles = articles;
+        this.executor = executor;
+        this.steamProperties = steamProperties;
     }
 
     @GetMapping("/articles")
@@ -34,11 +48,29 @@ public class ArticleController {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "관심 게임 뉴스를 보려면 로그인해 주세요.");
         }
         Long targetAppId = gameId == null ? steamAppId : service.steamAppId(gameId);
-        if (targetAppId != null && (steamAppId == null || steamAppId.equals(targetAppId))) {
-            ingestion.collectForApp(targetAppId, gameName);
-        }
-        return service.list(page, size, gameId, steamAppId, q,
+        var result = service.list(page, size, gameId, steamAppId, q,
             onlyBookmarkedGames ? Long.parseLong(jwt.getSubject()) : null);
+        if (!onlyBookmarkedGames && targetAppId != null && (steamAppId == null || steamAppId.equals(targetAppId))) {
+            long requestedCount = ((long) page + 1) * size;
+            scheduleCollection(targetAppId, gameName, requestedCount);
+        }
+        return result;
+    }
+
+    private void scheduleCollection(long steamAppId, String gameName, long requestedCount) {
+        if (!steamProperties.isEnabled()) return;
+        if (!pendingCollections.add(steamAppId)) return;
+        try {
+            executor.execute(() -> {
+                try {
+                    long publishedCount = articles.countByStatusAndSteamAppId(Article.Status.PUBLISHED, steamAppId);
+                    if (publishedCount < requestedCount) ingestion.collectForApp(steamAppId, gameName);
+                }
+                finally { pendingCollections.remove(steamAppId); }
+            });
+        } catch (RejectedExecutionException error) {
+            pendingCollections.remove(steamAppId);
+        }
     }
 
     @GetMapping("/articles/{id}")

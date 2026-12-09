@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate } from './articles'
+import Pagination from './Pagination'
 import ReportForm from './ReportForm'
 import type { ResultPage } from './reports'
 
@@ -33,9 +34,10 @@ export default function ArticleComments({ articleId, token, onAuthFailure }: {
     setLoadError('')
     api<ResultPage<Comment>>(`${path}?page=${page}`, { token, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setData(result)
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
-      if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(failure)
+      const failure = toApiError(caught, '댓글을 불러오지 못했습니다.')
+      if (token && isAuthFailure(failure)) onAuthFailure(failure)
       else setLoadError(failure.message)
     })
     return () => controller.abort()
@@ -57,8 +59,8 @@ export default function ArticleComments({ articleId, token, onAuthFailure }: {
       setRevision(value => value + 1)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '댓글을 저장하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else {
         setWriteError(failure.message)
         if (failure.status === 409 || failure.status === 404) {
@@ -117,11 +119,9 @@ export default function ArticleComments({ articleId, token, onAuthFailure }: {
             </div>}
           </>}
         </li>)}</ul>
-        {(page > 0 || data.totalPages > 1) && <nav className="pagination" aria-label="댓글 페이지">
-          <button type="button" className="filter-button" disabled={pending || page === 0} onClick={() => { setPage(page - 1); setEdit(null); setDeletion(null) }}>이전 댓글</button>
-          <span aria-current="page">{page + 1} 페이지</span>
-          <button type="button" className="filter-button" disabled={pending || page + 1 >= data.totalPages} onClick={() => { setPage(page + 1); setEdit(null); setDeletion(null) }}>다음 댓글</button>
-        </nav>}
+        {(page > 0 || data.totalPages > 1) && <Pagination page={page} totalPages={data.totalPages} label="댓글 페이지"
+          onPageChange={nextPage => { setPage(nextPage); setEdit(null); setDeletion(null) }} disabled={pending}
+          pageLabel={current => `${current + 1} 페이지`} previousLabel="이전 댓글" nextLabel="다음 댓글" />}
       </>}
   </section>
 }

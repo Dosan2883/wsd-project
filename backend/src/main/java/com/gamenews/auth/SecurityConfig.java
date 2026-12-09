@@ -27,8 +27,18 @@ public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
 
     @Bean SecretKey jwtKey(@Value("${auth.jwt-secret}") String encoded) {
-        byte[] bytes = Base64.getDecoder().decode(encoded);
-        if (bytes.length < 32) throw new IllegalArgumentException("JWT_SECRET must be Base64 of at least 32 random bytes");
+        if (encoded == null || encoded.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET이 설정되지 않았습니다. Base64로 인코딩한 난수 32바이트 이상을 지정해 주세요.");
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(encoded);
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("JWT_SECRET은 Base64 문자열이어야 합니다. 비밀값을 로그나 문서에 복사하지 마세요.", error);
+        }
+        if (bytes.length < 32) {
+            throw new IllegalArgumentException("JWT_SECRET은 Base64 디코딩 후 난수 32바이트 이상이어야 합니다.");
+        }
         return new SecretKeySpec(bytes, "HmacSHA256");
     }
 

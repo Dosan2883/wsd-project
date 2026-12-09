@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { trustedThumbnail } from './articles'
 import GameBookmarkButton from './GameBookmarkButton'
 import { GamePriceSummary } from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
+import { useHashChange } from './useHashChange'
+import type { PageResponse } from './api'
+import Pagination from './Pagination'
 
 type CatalogGame = {
   id: number; name: string; steamAppId: number; coverUrl: string | null; genres: string[]
   releaseDate: string | null; publishedArticleCount: number; price: GamePrice; bookmarked: boolean
 }
-type Catalog = { items: CatalogGame[]; page: number; size: number; totalElements: number; totalPages: number }
+type Catalog = PageResponse<CatalogGame>
 
 function readRoute() {
   const url = new URL(window.location.hash.slice(1) || '/games', window.location.origin)
@@ -25,11 +28,7 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
 
-  useEffect(() => {
-    const update = () => setRoute(readRoute())
-    window.addEventListener('hashchange', update)
-    return () => window.removeEventListener('hashchange', update)
-  }, [])
+  useHashChange(() => setRoute(readRoute()))
   useEffect(() => { setQuery(route.q) }, [route.q])
 
   useEffect(() => {
@@ -38,9 +37,10 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
     const params = new URLSearchParams({ page: String(route.page), size: '20', country: 'KR', q: route.q })
     api<Catalog>(`/games/catalog?${params}`, { token, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setData(result)
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
-      if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(failure)
+      const failure = toApiError(caught, '게임 목록을 불러오지 못했습니다.')
+      if (token && isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     })
     return () => controller.abort()
@@ -75,11 +75,8 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
               onChange={bookmarked => setData(current => current && { ...current, items: current.items.map(item => item.id === game.id ? { ...item, bookmarked } : item) })} />
           </div>
         </li>)}</ul> : <div className="news-state"><p>{route.q ? '검색 결과가 없습니다.' : '등록된 게임이 없습니다.'}</p>{route.q && <a className="text-button" href="#/games">전체 게임 보기</a>}</div>}
-        {(route.page > 0 || data.totalPages > 1) && <nav className="pagination" aria-label="게임 목록 페이지">
-          {route.page > 0 ? <a href={listUrl(route.page - 1)}>이전</a> : <span aria-disabled="true">이전</span>}
-          <span aria-current="page">{route.page + 1} / {Math.max(1, data.totalPages)}</span>
-          {route.page + 1 < data.totalPages ? <a href={listUrl(route.page + 1)}>다음</a> : <span aria-disabled="true">다음</span>}
-        </nav>}
+        {(route.page > 0 || data.totalPages > 1) && <Pagination page={route.page} totalPages={data.totalPages}
+          label="게임 목록 페이지" hrefForPage={listUrl} />}
       </>}
   </main>
 }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate } from './articles'
+import { useAbortableAction } from './useAbortableAction'
 
 type PriceSyncSummary = { total: number; available: number; noListing: number; unmapped: number; failed: number }
 
@@ -8,19 +9,18 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
   const [pending, setPending] = useState(false)
   const [completed, setCompleted] = useState<{ summary: PriceSyncSummary; finishedAt: string } | null>(null)
   const [error, setError] = useState('')
-  const request = useRef<AbortController | null>(null)
+  const request = useAbortableAction()
 
   useEffect(() => {
     setPending(false)
     setCompleted(null)
     setError('')
-    return () => request.current?.abort()
-  }, [token])
+    return request.cancel
+  }, [token, request.cancel])
 
   async function sync() {
-    if (request.current && !request.current.signal.aborted) return
-    const controller = new AbortController()
-    request.current = controller
+    const controller = request.start()
+    if (!controller) return
     setPending(true)
     setError('')
     try {
@@ -28,10 +28,11 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
       if (!controller.signal.aborted) setCompleted({ summary, finishedAt: new Date().toISOString() })
     } catch (caught) {
       if (controller.signal.aborted) return
-      if (caught instanceof ApiError && (caught.status === 401 || caught.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(caught)
-      else setError(caught instanceof ApiError ? caught.message : '가격 정보를 동기화하지 못했습니다.')
+      const failure = toApiError(caught, '가격 정보를 동기화하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
+      else setError(failure.message)
     } finally {
-      if (request.current === controller) request.current = null
+      request.finish(controller)
       if (!controller.signal.aborted) setPending(false)
     }
   }

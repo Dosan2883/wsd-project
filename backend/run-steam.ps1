@@ -1,5 +1,7 @@
 ﻿[CmdletBinding()]
-param()
+param(
+    [switch]$Clean
+)
 
 $ErrorActionPreference = 'Stop'
 $projectDirectory = Split-Path -Parent $PSScriptRoot
@@ -7,7 +9,15 @@ $cacheDirectory = Join-Path $projectDirectory '.cache'
 $logPath = Join-Path $cacheDirectory 'backend-steam-startup.log'
 
 # 현재 프로세스에서만 JDK와 키를 준비하고 시스템 설정은 변경하지 않는다.
-$javaCandidates = @($env:JAVA_HOME, (Join-Path $env:ProgramFiles 'Java\jdk-21'))
+$javaCandidates = @($env:JAVA_HOME)
+foreach ($programFiles in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+    if ([string]::IsNullOrWhiteSpace($programFiles)) { continue }
+    foreach ($vendor in @('Java', 'Eclipse Adoptium', 'Microsoft')) {
+        $vendorDirectory = Join-Path $programFiles $vendor
+        $javaCandidates += Get-ChildItem -LiteralPath $vendorDirectory -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty FullName
+    }
+}
 $jdkDirectory = $null
 foreach ($candidate in $javaCandidates) {
     if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
@@ -46,8 +56,11 @@ if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET)) {
 
 New-Item -ItemType Directory -Path $cacheDirectory -Force | Out-Null
 $repositoryDirectory = Join-Path $cacheDirectory 'm2'
-$mavenArguments = @("-Dmaven.repo.local=$repositoryDirectory", '-B', 'spring-boot:run', '-Dspring-boot.run.profiles=steam')
+$mavenArguments = @("-Dmaven.repo.local=$repositoryDirectory", '-B')
+if ($Clean) { $mavenArguments += 'clean' }
+$mavenArguments += @('spring-boot:run', '-Dspring-boot.run.profiles=steam')
 Write-Host "API 서버를 steam 프로필로 실행합니다. 로그: $logPath"
+if ($Clean) { Write-Host 'clean 단계로 backend/target 빌드 산출물을 정리합니다.' }
 Write-Host '서버 종료는 Ctrl+C, 화면 주소는 http://127.0.0.1:5173 입니다.'
 
 Push-Location $PSScriptRoot

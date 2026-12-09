@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
+import { useAbortableAction } from './useAbortableAction'
 
 type SyncResult = { total: number; synced: number; unmapped: number; failed: number; errors: { gameId: number; message: string }[] }
 
@@ -7,27 +8,27 @@ export default function IgdbSyncPanel({ token, onAuthFailure }: { token: string;
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<SyncResult | null>(null)
   const [error, setError] = useState('')
-  const request = useRef<AbortController | null>(null)
+  const request = useAbortableAction()
 
   useEffect(() => {
     setPending(false); setResult(null); setError('')
-    return () => request.current?.abort()
-  }, [token])
+    return request.cancel
+  }, [token, request.cancel])
 
   async function sync() {
-    if (request.current && !request.current.signal.aborted) return
-    const controller = new AbortController(); request.current = controller
+    const controller = request.start()
+    if (!controller) return
     setPending(true); setResult(null); setError('')
     try {
       const completed = await api<SyncResult>('/admin/games/sync-igdb', { method: 'POST', token, signal: controller.signal })
       if (!controller.signal.aborted) setResult(completed)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, 'IGDB 정보를 동기화하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     } finally {
-      if (request.current === controller) request.current = null
+      request.finish(controller)
       if (!controller.signal.aborted) setPending(false)
     }
   }

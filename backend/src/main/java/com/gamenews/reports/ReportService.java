@@ -37,7 +37,7 @@ public class ReportService {
 
     public record CommentState(long id, long articleId, long userId, String body, Comment.Status status, long version) {
         static CommentState from(Comment comment) {
-            return new CommentState(comment.getId(), comment.getArticleId(), comment.getUserId(), comment.getBody(),
+            return new CommentState(comment.getId(), comment.articleId(), comment.userId(), comment.getBody(),
                 comment.getStatus(), comment.getVersion());
         }
     }
@@ -117,7 +117,7 @@ public class ReportService {
         if (type == Report.TargetType.COMMENT) {
             return new SubmissionTarget(new Report.Reference(type, id, articleId, commentId, null, null), CommentState.from(comment));
         }
-        if (comment.getUserId() != id) {
+        if (!comment.userId().equals(id)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EVIDENCE", "근거 댓글의 작성자와 신고 대상 사용자가 일치해야 합니다.");
         }
         var user = users.findForModeration(id).orElseThrow(ReportService::userNotFound);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, toApiError } from './api'
 
 export type SteamGame = { steamAppId: number; name: string }
 type StorePage = { items: SteamGame[]; page: number; totalElements: number; hasNext: boolean }
@@ -19,9 +19,9 @@ export default function SteamGamePicker({ onSelect, onClose }: {
     const params = new URLSearchParams({ q: search.q, page: String(search.page) })
     api<StorePage>(`/games/steam?${params}`, { signal: controller.signal }).then(page => {
       if (!controller.signal.aborted) setResult(page)
-    }).catch((failure: unknown) => {
+    }).catch((caught: unknown) => {
       if (controller.signal.aborted) return
-      setError(failure instanceof ApiError ? failure.message : 'Steam 게임 목록을 불러오지 못했습니다.')
+      setError(toApiError(caught, 'Steam 게임 목록을 불러오지 못했습니다.').message)
     })
     return () => controller.abort()
   }, [search])

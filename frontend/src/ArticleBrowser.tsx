@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, getErrorMessage, isAuthFailure, toApiError } from './api'
 import type { ArticleDetail, ArticlePage, Game } from './articles'
-import { koreanDate, trustedThumbnail } from './articles'
+import { koreanDate, safeHttpLink, trustedThumbnail } from './articles'
 import SteamGamePicker from './SteamGamePicker'
 import ReportForm from './ReportForm'
 import ArticleComments from './ArticleComments'
@@ -10,6 +10,8 @@ import ArticleReactions from './ArticleReactions'
 import SteamBbcodeRenderer from './SteamBbcodeRenderer'
 import { containsSteamImage } from './steamBbcode'
 import type { SteamGame } from './SteamGamePicker'
+import { useHashChange } from './useHashChange'
+import Pagination from './Pagination'
 
 function readRoute() {
   const url = new URL(window.location.hash.slice(1) || '/articles', window.location.origin)
@@ -30,15 +32,11 @@ function readRoute() {
   }
 }
 
-function originalLink(value: string) {
-  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null }
-  catch { return null }
-}
-
 export default function ArticleBrowser({ token, onSessionExpired }: { token?: string; onSessionExpired: (failure: ApiError) => void }) {
   const [route, setRoute] = useState(readRoute)
   const [query, setQuery] = useState(route.q)
   const [games, setGames] = useState<Game[]>([])
+  const [gamesError, setGamesError] = useState('')
   const [showSteamGames, setShowSteamGames] = useState(false)
   const [list, setList] = useState<ArticlePage | null>(null)
   const [detail, setDetail] = useState<ArticleDetail | null>(null)
@@ -46,13 +44,23 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const [error, setError] = useState<ApiError | null>(null)
   const [retry, setRetry] = useState(0)
 
-  useEffect(() => {
-    const update = () => setRoute(readRoute())
-    window.addEventListener('hashchange', update)
-    return () => window.removeEventListener('hashchange', update)
-  }, [])
+  useHashChange(() => setRoute(readRoute()))
 
   useEffect(() => { setQuery(route.q) }, [route.q])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setGamesError('')
+    api<Game[]>('/games', { signal: controller.signal }).then(availableGames => {
+      if (!controller.signal.aborted) setGames(availableGames)
+    }).catch(caught => {
+      if (!controller.signal.aborted) {
+        setGames([])
+        setGamesError(getErrorMessage(caught, '게임 목록을 불러오지 못했습니다.'))
+      }
+    })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -73,14 +81,12 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
             if (route.gameName) params.set('gameName', route.gameName)
           }
           const articles = await api<ArticlePage>(`/articles?${params}`, { token, signal: controller.signal })
-          if (controller.signal.aborted) return
-          const availableGames = await api<Game[]>('/games', { token, signal: controller.signal })
-          if (!controller.signal.aborted) { setList(articles); setGames(availableGames) }
+          if (!controller.signal.aborted) setList(articles)
         }
       } catch (caught) {
         if (controller.signal.aborted) return
-        const failure = caught as ApiError
-        if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onSessionExpired(failure)
+        const failure = toApiError(caught, '글을 불러오지 못했습니다. 다시 시도해 주세요.')
+        if (token && isAuthFailure(failure)) onSessionExpired(failure)
         else setError(failure)
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }
@@ -115,7 +121,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
     window.location.hash = listUrl(0, route.q, filter)
   }
 
-  const link = detail ? originalLink(detail.originalUrl) : null
+  const link = detail ? safeHttpLink(detail.originalUrl) : null
   const richBody = detail?.bodyFormat === 'STEAM_BBCODE' && detail.bodyBbcode?.trim() ? detail.bodyBbcode : null
   const duplicateThumbnail = useMemo(() => Boolean(richBody && detail?.thumbnailUrl
     && containsSteamImage(richBody, detail.thumbnailUrl)), [richBody, detail?.thumbnailUrl])
@@ -140,6 +146,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
           <button type="button" className="filter-button" aria-expanded={showSteamGames} aria-controls={showSteamGames ? 'steam-picker' : undefined} onClick={() => setShowSteamGames(value => !value)}>Steam 전체 게임 검색</button>
         </div>
         {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>선택한 게임 상세 보기 →</a>}
+        {gamesError && <p className="field-help" role="status">{gamesError}</p>}
       </div>
       <div className="interest-filter">{token ? <label>
         <input type="checkbox" checked={route.onlyBookmarkedGames} onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} /> 관심 게임 뉴스만 보기
@@ -161,11 +168,8 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
         <div className="article-card-meta">{article.game ? <a className="game-label" href={`#/games/${article.game.id}`}>{article.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
         <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3><p>{article.excerpt}</p><div className="article-card-footer"><span>{article.source.name}</span><time dateTime={article.publishedAt}>{koreanDate(article.publishedAt)}</time></div>
       </article>)}</div>}
-      {!pageMissing && list.totalPages > 1 && <nav className="pagination" aria-label="글 목록 페이지">
-        {list.page > 0 ? <a href={listUrl(list.page - 1)}>이전</a> : <span aria-disabled="true">이전</span>}
-        <span aria-current="page">{list.page + 1} / {list.totalPages}</span>
-        {list.page + 1 < list.totalPages ? <a href={listUrl(list.page + 1)}>다음</a> : <span aria-disabled="true">다음</span>}
-      </nav>}
+      {!pageMissing && list.totalPages > 1 && <Pagination page={list.page} totalPages={list.totalPages}
+        label="글 목록 페이지" hrefForPage={page => listUrl(page)} />}
     </>}
     {!loading && detail && <>
       <a href={listUrl(route.page)} className="back-to-list">← 글 목록으로</a>

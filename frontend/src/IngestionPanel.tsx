@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate } from './articles'
 import IgdbSyncPanel from './IgdbSyncPanel'
 import PriceSyncPanel from './PriceSyncPanel'
+import type { PageResponse } from './api'
+import Pagination from './Pagination'
 
 export type IngestionRun = {
   id: number; source: string; trigger: 'MANUAL' | 'SCHEDULED'; status: 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
   startedAt: string; finishedAt: string | null; fetchedCount: number; savedCount: number; duplicateCount: number
   failedCount: number; errorSummary: string | null
 }
-type RunPage = { items: IngestionRun[]; page: number; size: number; totalElements: number; totalPages: number; enabled?: boolean; schedulingEnabled?: boolean; intervalMs?: number }
+type RunPage = PageResponse<IngestionRun> & { enabled?: boolean; schedulingEnabled?: boolean; intervalMs?: number }
 const labels = { RUNNING: '수집 중', SUCCESS: '성공', PARTIAL: '일부 실패', FAILED: '실패' }
 
 export default function IngestionPanel({ token, onAuthFailure }: { token: string; onAuthFailure: (error: ApiError) => void }) {
@@ -31,9 +33,9 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
       if (!controller.signal.aborted) setHistory(rows)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
+      const failure = toApiError(caught, '수집 이력을 불러오지 못했습니다.')
       setHistory(null)
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     } finally { if (!controller.signal.aborted) setLoading(false) }
   }, [token, onAuthFailure])
@@ -56,8 +58,8 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
       setResult(completed); setPage(0); await load(0)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, 'Steam 수집을 시작하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else {
         if (failure.status === 409) await load(page)
         if (!controller.signal.aborted) setError(failure.message)
@@ -77,7 +79,8 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     {loading && !history && <p className="news-state" role="status">수집 이력을 불러오는 중입니다…</p>}
     {history && history.items.length === 0 && <p className="news-state">아직 수집 이력이 없습니다. 지금 수집하거나 예약 실행을 기다려 주세요.</p>}
     {history && history.items.length > 0 && <div className="ingestion-table-wrapper"><table className="ingestion-table"><caption>Steam 수집 실행 이력</caption><thead><tr><th>실행</th><th>시각 (한국 시간)</th><th>방식</th><th>상태</th><th>수신</th><th>신규</th><th>중복</th><th>실패</th><th>오류 요약</th></tr></thead><tbody>{history.items.map(run => <tr key={run.id}><td>#{run.id}</td><td><time dateTime={run.startedAt}>{koreanDate(run.startedAt)}</time><br /><span>{run.finishedAt ? `${koreanDate(run.finishedAt)} 종료` : '진행 중'}</span></td><td>{run.trigger === 'MANUAL' ? '즉시 실행' : '예약 실행'}</td><td><span className={`ingestion-status ${run.status.toLowerCase()}`}>{labels[run.status]}</span></td><td>{run.fetchedCount}</td><td>{run.savedCount}</td><td>{run.duplicateCount}</td><td>{run.failedCount}</td><td className="ingestion-error">{run.errorSummary ?? '—'}</td></tr>)}</tbody></table></div>}
-    {history && history.totalPages > 1 && <nav className="pagination" aria-label="수집 이력 페이지"><button className="filter-button" disabled={page === 0 || loading} onClick={() => setPage(value => value - 1)}>이전</button><span>{page + 1} / {history.totalPages}</span><button className="filter-button" disabled={page + 1 >= history.totalPages || loading} onClick={() => setPage(value => value + 1)}>다음</button></nav>}
+    {history && history.totalPages > 1 && <Pagination page={page} totalPages={history.totalPages} label="수집 이력 페이지"
+      onPageChange={setPage} disabled={loading} />}
     <IgdbSyncPanel token={token} onAuthFailure={onAuthFailure} />
     <PriceSyncPanel token={token} onAuthFailure={onAuthFailure} />
   </main>

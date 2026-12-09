@@ -1,0 +1,20 @@
+package com.gamenews.ingestion;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+class ExternalHttpConfiguration {
+    @Bean(destroyMethod = "close")
+    HttpClient externalHttpClient() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    @Bean
+    ExternalHttpSupport externalHttpSupport(HttpClient externalHttpClient) {
+        return new ExternalHttpSupport(externalHttpClient, 10000, 2, 4 * 1024 * 1024);
+    }
+}

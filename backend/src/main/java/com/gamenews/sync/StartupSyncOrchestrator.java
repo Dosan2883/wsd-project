@@ -9,7 +9,7 @@ import com.gamenews.ingestion.SteamCatalog;
 import com.gamenews.ingestion.SteamIngestionService;
 import com.gamenews.ingestion.SteamProperties;
 import com.gamenews.pricing.ItadPriceService;
-import java.time.Instant;
+import com.gamenews.pricing.ItadProperties;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -44,8 +44,7 @@ public class StartupSyncOrchestrator {
         }
     }
 
-    public record Snapshot(PipelineStatus status, Trigger trigger, Instant startedAt, Instant finishedAt,
-                           long newsCount, int newsTargetCount, Map<PipelineStatus, StageSummary> stages) {}
+    public record Snapshot(PipelineStatus status, long newsCount, int newsTargetCount) {}
 
     private static final Logger logger = LoggerFactory.getLogger(StartupSyncOrchestrator.class);
 
@@ -57,6 +56,7 @@ public class StartupSyncOrchestrator {
     private final GameMetadataEnrichmentService metadata;
     private final ArticleRepository articles;
     private final ItadPriceService itad;
+    private final ItadProperties itadProperties;
 
     private final Object executionLock = new Object();
     private final AtomicBoolean pipelineRunning = new AtomicBoolean();
@@ -65,7 +65,8 @@ public class StartupSyncOrchestrator {
 
     public StartupSyncOrchestrator(SyncPipelineProperties properties, @Qualifier("syncTaskExecutor") Executor executor,
                                    SteamProperties steamProperties, SteamCatalog catalog, SteamIngestionService steam,
-                                   GameMetadataEnrichmentService metadata, ArticleRepository articles, ItadPriceService itad) {
+                                   GameMetadataEnrichmentService metadata, ArticleRepository articles, ItadPriceService itad,
+                                   ItadProperties itadProperties) {
         this.properties = properties;
         this.executor = executor;
         this.steamProperties = steamProperties;
@@ -74,7 +75,8 @@ public class StartupSyncOrchestrator {
         this.metadata = metadata;
         this.articles = articles;
         this.itad = itad;
-        snapshot = new Snapshot(PipelineStatus.IDLE, null, null, null, 0, properties.startupNewsTargetCount(), Map.of());
+        this.itadProperties = itadProperties;
+        snapshot = new Snapshot(PipelineStatus.IDLE, 0, properties.startupNewsTargetCount());
     }
 
     public Snapshot status() {
@@ -99,12 +101,12 @@ public class StartupSyncOrchestrator {
         }
 
         var run = new PipelineRun(trigger, snapshot.newsCount());
-        Snapshot accepted = run.publish(PipelineStatus.DISCOVERING_GAMES, null);
+        Snapshot accepted = run.publish(PipelineStatus.DISCOVERING_GAMES);
         try {
             CompletableFuture.runAsync(() -> execute(run), executor).whenComplete((ignored, error) -> {
                 try {
                     if (error != null) {
-                        run.publish(PipelineStatus.FAILED, Instant.now());
+                        run.publish(PipelineStatus.FAILED);
                         logger.warn("통합 동기화가 중단되었습니다. ({})", error.getClass().getSimpleName());
                     }
                 } finally {
@@ -112,7 +114,7 @@ public class StartupSyncOrchestrator {
                 }
             });
         } catch (RejectedExecutionException error) {
-            run.publish(PipelineStatus.FAILED, Instant.now());
+            run.publish(PipelineStatus.FAILED);
             pipelineRunning.set(false);
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SYNC_UNAVAILABLE", "현재 통합 동기화를 시작할 수 없습니다.");
         }
@@ -151,8 +153,8 @@ public class StartupSyncOrchestrator {
             var result = metadata.syncTargets(targets, run.trigger == Trigger.STARTUP);
             return StageSummary.fromCounts(result.available(), result.failed());
         });
-        run.stage(PipelineStatus.SYNCING_PRICES, properties.includePrices(), () -> {
-            var result = itad.syncAll(null);
+        run.stage(PipelineStatus.SYNCING_PRICES, properties.includePrices() && itadProperties.isAvailable(), () -> {
+            var result = itad.syncTargets(null, null, run.trigger == Trigger.STARTUP);
             return StageSummary.fromCounts(result.total() - result.failed(), result.failed());
         });
         run.finish();
@@ -174,7 +176,6 @@ public class StartupSyncOrchestrator {
 
     private final class PipelineRun {
         private final Trigger trigger;
-        private final Instant startedAt = Instant.now();
         private final Map<PipelineStatus, StageSummary> stages = new EnumMap<>(PipelineStatus.class);
         private long newsCount;
         private Set<Long> collectedGameIds = Set.of();
@@ -184,16 +185,15 @@ public class StartupSyncOrchestrator {
             this.newsCount = newsCount;
         }
 
-        private Snapshot publish(PipelineStatus status, Instant finishedAt) {
-            var next = new Snapshot(status, trigger, startedAt, finishedAt, newsCount,
-                properties.startupNewsTargetCount(), Map.copyOf(stages));
+        private Snapshot publish(PipelineStatus status) {
+            var next = new Snapshot(status, newsCount, properties.startupNewsTargetCount());
             snapshot = next;
             return next;
         }
 
         private void updateNewsCount(long count) {
             newsCount = count;
-            publish(PipelineStatus.COLLECTING_NEWS, null);
+            publish(PipelineStatus.COLLECTING_NEWS);
         }
 
         private void stage(PipelineStatus status, boolean included, Supplier<StageSummary> work) {
@@ -201,7 +201,7 @@ public class StartupSyncOrchestrator {
                 stages.put(status, new StageSummary(StageOutcome.SKIPPED, 0, 0));
                 return;
             }
-            publish(status, null);
+            publish(status);
             try {
                 stages.put(status, work.get());
             } catch (RuntimeException error) {
@@ -219,7 +219,7 @@ public class StartupSyncOrchestrator {
             } else if (outcomes.contains(StageOutcome.FAILED)) {
                 result = outcomes.contains(StageOutcome.COMPLETED) ? PipelineStatus.PARTIAL : PipelineStatus.FAILED;
             }
-            publish(result, Instant.now());
+            publish(result);
         }
     }
 }

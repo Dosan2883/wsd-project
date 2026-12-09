@@ -2,8 +2,8 @@ package com.gamenews.bookmarks;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.GameRepository;
+import com.gamenews.articles.GameMetadataFormatter;
 import com.gamenews.auth.ApiException;
-import com.gamenews.ingestion.SteamContent;
 import com.gamenews.pricing.ItadPriceService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -98,24 +98,10 @@ public class GameBookmarkService {
     }
 
     private SavedGame savedGame(ResultSet row) throws SQLException {
-        String coverId = row.getString("cover_image_id");
-        String cover = coverId != null && coverId.matches("[A-Za-z0-9_-]{1,120}")
-            ? "https://images.igdb.com/igdb/image/upload/t_cover_big/" + coverId + ".jpg"
-            : SteamContent.safeImage(row.getString("header_image_url"));
-        return new SavedGame(row.getLong("id"), row.getString("name"), row.getLong("steam_app_id"), cover,
-            names(row.getString("genres")), row.getObject("release_date", LocalDate.class), row.getLong("article_count"),
+        return new SavedGame(row.getLong("id"), row.getString("name"), row.getLong("steam_app_id"),
+            GameMetadataFormatter.coverUrl(row.getString("cover_image_id"), row.getString("header_image_url")),
+            GameMetadataFormatter.names(json, row.getString("genres")), row.getObject("release_date", LocalDate.class), row.getLong("article_count"),
             row.getObject("bookmarked_at", OffsetDateTime.class).toInstant());
-    }
-
-    private List<String> names(String stored) {
-        if (stored == null) return List.of();
-        try {
-            var node = json.readTree(stored);
-            if (node == null || !node.isArray()) return List.of();
-            var result = new ArrayList<String>();
-            for (var item : node) if (item.isTextual() && !item.asText().isBlank()) result.add(item.asText());
-            return List.copyOf(result);
-        } catch (java.io.IOException error) { return List.of(); }
     }
 
     private static ApiException gameNotFound() {

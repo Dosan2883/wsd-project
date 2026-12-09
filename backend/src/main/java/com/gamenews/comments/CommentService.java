@@ -17,8 +17,8 @@ public class CommentService {
                        Instant createdAt, Instant updatedAt) {
         static View from(Comment comment, Long viewer) {
             boolean active = comment.getStatus() == Comment.Status.ACTIVE;
-            return new View(comment.getId(), active ? comment.getUserId() : null, active ? comment.getBody() : null,
-                comment.getStatus(), active && comment.getUserId().equals(viewer), comment.getVersion(), comment.getCreatedAt(), comment.getUpdatedAt());
+            return new View(comment.getId(), active ? comment.userId() : null, active ? comment.getBody() : null,
+                comment.getStatus(), active && comment.userId().equals(viewer), comment.getVersion(), comment.getCreatedAt(), comment.getUpdatedAt());
         }
     }
     public record Results(List<View> items, int page, int size, long totalElements, int totalPages) {}
@@ -60,7 +60,7 @@ public class CommentService {
         long articleId = comments.findArticleId(id).orElseThrow(CommentService::notFound);
         lockPublishedArticle(articleId);
         var comment = comments.findForModeration(id).orElseThrow(CommentService::notFound);
-        if (comment.getUserId() != userId) {
+        if (!comment.userId().equals(userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "COMMENT_NOT_OWNED", "본인 댓글만 수정하거나 삭제할 수 있습니다.");
         }
         if (comment.getStatus() != Comment.Status.ACTIVE || (version != null && comment.getVersion() != version)) {

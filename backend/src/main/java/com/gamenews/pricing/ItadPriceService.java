@@ -9,14 +9,16 @@ import com.gamenews.pricing.ItadGateway.Quote;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.EnumMap;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -105,28 +107,39 @@ public class ItadPriceService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SyncResult syncAll(String requestedCountry) {
-        return sync(null, country(requestedCountry));
+        return syncTargets(null, requestedCountry, false);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public SyncResult syncTargets(Collection<Long> gameIds, String requestedCountry, boolean skipFresh) {
+        return sync(gameIds, country(requestedCountry), skipFresh);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SyncResult syncOne(long gameId, String requestedCountry) {
-        return sync(gameId, country(requestedCountry));
+        return sync(List.of(gameId), country(requestedCountry), false);
     }
 
-    private SyncResult sync(Long gameId, String country) {
+    private SyncResult sync(Collection<Long> gameIds, String country, boolean skipFresh) {
         requireAvailable();
         String owner = UUID.randomUUID().toString();
         if (!lease.acquire(owner)) {
             throw new ApiException(HttpStatus.CONFLICT, "ITAD_SYNC_RUNNING", "이미 가격 정보를 동기화하고 있습니다.");
         }
         var counts = new EnumMap<Status, Integer>(Status.class);
-        int total;
+        int total = 0;
         try {
-            List<Target> targets = gameId == null ? games.findAll(Sort.by("id")).stream().map(Target::from).toList()
-                : List.of(games.findById(gameId).map(Target::from).orElseThrow(ItadPriceService::gameNotFound));
-            total = targets.size();
+            List<Target> targets = gameIds == null ? games.findAll(Sort.by("id")).stream().map(Target::from).toList()
+                : games.findAllById(gameIds).stream().sorted(Comparator.comparing(Game::getId)).map(Target::from).toList();
+            if (gameIds != null && gameIds.size() == 1 && targets.isEmpty()) throw gameNotFound();
             for (int from = 0; from < targets.size(); from += ItadGateway.MAX_BATCH_SIZE) {
                 var batch = targets.subList(from, Math.min(from + ItadGateway.MAX_BATCH_SIZE, targets.size()));
+                if (skipFresh) {
+                    var freshIds = freshCachedGameIds(batch.stream().map(Target::id).toList(), country, Instant.now());
+                    batch = batch.stream().filter(target -> !freshIds.contains(target.id())).toList();
+                }
+                if (batch.isEmpty()) continue;
+                total += batch.size();
                 syncBatch(batch, country, owner, counts);
             }
         } finally {
@@ -134,6 +147,18 @@ public class ItadPriceService {
         }
         return new SyncResult(total, counts.getOrDefault(Status.AVAILABLE, 0), counts.getOrDefault(Status.NO_LISTING, 0),
             counts.getOrDefault(Status.UNMAPPED, 0), counts.getOrDefault(Status.FAILED, 0));
+    }
+
+    private Set<Long> freshCachedGameIds(Collection<Long> gameIds, String country, Instant now) {
+        Instant maxAge = now.minus(properties.getMaxStaleHours(), ChronoUnit.HOURS);
+        var fresh = new HashSet<Long>();
+        for (var snapshot : snapshots.findByGameIdInAndCountryCode(gameIds, country)) {
+            if (snapshot.getStatus() != Status.FAILED && snapshot.getFetchedAt().isAfter(maxAge)
+                && now.isBefore(snapshot.getExpiresAt())) {
+                fresh.add(snapshot.gameId());
+            }
+        }
+        return fresh;
     }
 
     private void syncBatch(List<Target> batch, String country, String owner, EnumMap<Status, Integer> counts) {

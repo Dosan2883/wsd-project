@@ -3,7 +3,7 @@ package com.gamenews.ingestion;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.gamenews.articles.*;
 import com.gamenews.auth.ApiException;
-import java.net.URI;
+import com.gamenews.common.SafeUrls;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -56,9 +56,16 @@ public class SteamIngestionService {
     public SteamIngestionService(SteamProperties properties, SteamCatalog catalog, SteamGateway client, SteamContent content,
                                  ArticleStore store, IngestionRunRepository runs, IngestionLease lease,
                                  ArticleRepository articles, SteamArticleRepair repair, ApplicationEventPublisher events) {
-        this.properties = properties; this.catalog = catalog; this.client = client; this.content = content;
-        this.store = store; this.runs = runs; this.lease = lease;
-        this.articles = articles; this.repair = repair; this.events = events;
+        this.properties = properties;
+        this.catalog = catalog;
+        this.client = client;
+        this.content = content;
+        this.store = store;
+        this.runs = runs;
+        this.lease = lease;
+        this.articles = articles;
+        this.repair = repair;
+        this.events = events;
     }
 
     // 외부 요청 전체를 감싸는 DB 트랜잭션을 열지 않는다.
@@ -273,7 +280,11 @@ public class SteamIngestionService {
                 renew.run();
                 try {
                     var stored = storeItem(source, game, items.get(i));
-                    if (stored.created()) result.saved++; else result.duplicates++;
+                    if (stored.created()) {
+                        result.saved++;
+                    } else {
+                        result.duplicates++;
+                    }
                     long nextEndDate = items.get(i).path("date").asLong() - 1;
                     if (nextEndDate > 0 && (result.nextEndDate == null || nextEndDate < result.nextEndDate)) {
                         result.nextEndDate = nextEndDate;
@@ -290,17 +301,27 @@ public class SteamIngestionService {
     }
 
     private ArticleStore.Stored storeItem(Source source, Game game, JsonNode item) {
-        if (!item.isObject() || !"steam_community_announcements".equals(text(item, "feedname"))) throw invalid();
-        if (item.has("appid") && (!item.path("appid").canConvertToLong() || item.path("appid").asLong() != game.getSteamAppId())) throw invalid();
+        if (!item.isObject() || !"steam_community_announcements".equals(text(item, "feedname"))) {
+            throw invalid();
+        }
+        if (item.has("appid") && (!item.path("appid").canConvertToLong() || item.path("appid").asLong() != game.getSteamAppId())) {
+            throw invalid();
+        }
         var gid = item.get("gid");
-        if (gid == null || !(gid.isTextual() || gid.isIntegralNumber()) || !gid.asText().matches("[0-9]{1,128}")) throw invalid();
+        if (gid == null || !(gid.isTextual() || gid.isIntegralNumber()) || !gid.asText().matches("[0-9]{1,128}")) {
+            throw invalid();
+        }
         var date = item.get("date");
-        if (date == null || !date.isIntegralNumber() || !date.canConvertToLong() || date.asLong() <= 0) throw invalid();
+        if (date == null || !date.isIntegralNumber() || !date.canConvertToLong() || date.asLong() <= 0) {
+            throw invalid();
+        }
         String url = text(item, "url");
-        if (!safeOriginal(url)) throw invalid();
+        if (!safeOriginal(url)) {
+            throw invalid();
+        }
         var clean = content.clean(text(item, "contents"));
         return store.store(new ArticleStore.Draft(source.getId(), game.getId(), gid.asText(),
-            content.title(text(item, "title")), clean.body(), url, Instant.ofEpochSecond(date.asLong()), false,
+            content.title(text(item, "title")), clean.body(), url, Instant.ofEpochSecond(date.asLong()),
             clean.excerpt(), clean.thumbnailUrl(), clean.bodyBbcode(),
             clean.bodyBbcode() == null ? Article.BodyFormat.PLAIN : Article.BodyFormat.STEAM_BBCODE));
     }
@@ -356,7 +377,9 @@ public class SteamIngestionService {
             properties.isEnabled(), properties.isEnabled() && properties.isSchedulingEnabled(), properties.getIntervalMs());
     }
     private static String text(JsonNode item, String key) {
-        var value = item.get(key); if (value == null || !value.isTextual()) throw invalid(); return value.asText();
+        var value = item.get(key);
+        if (value == null || !value.isTextual()) throw invalid();
+        return value.asText();
     }
     private static IllegalArgumentException invalid() { return new IllegalArgumentException("필수 항목·게임 번호·출처·원문 주소 형식이 올바르지 않습니다."); }
     private static String itemError(RuntimeException error) {
@@ -365,10 +388,6 @@ public class SteamIngestionService {
         return "뉴스 항목 형식 또는 정제 결과가 올바르지 않습니다.";
     }
     private static boolean safeOriginal(String value) {
-        try {
-            var url = URI.create(value); String host = url.getHost() == null ? "" : url.getHost().toLowerCase(Locale.ROOT);
-            return "https".equalsIgnoreCase(url.getScheme()) && url.getUserInfo() == null && value.length() <= 2048
-                && (host.equals("store.steampowered.com") || host.equals("steamcommunity.com") || host.equals("www.steamcommunity.com") || host.equals("steamstore-a.akamaihd.net"));
-        } catch (IllegalArgumentException error) { return false; }
+        return SafeUrls.steamArticle(value, 2048);
     }
 }

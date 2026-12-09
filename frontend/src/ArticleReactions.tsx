@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
+import { useAbortableAction } from './useAbortableAction'
 
 type Reactions = { likeCount: number; liked: boolean }
 
@@ -10,29 +11,29 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [revision, setRevision] = useState(0)
-  const mutation = useRef<AbortController | null>(null)
+  const mutation = useAbortableAction()
 
   useEffect(() => {
     const controller = new AbortController()
-    mutation.current?.abort()
-    mutation.current = null
+    mutation.cancel()
     setPending(false)
     setState(null)
     setError('')
     api<Reactions>(`/articles/${articleId}/reactions`, { token, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setState(result)
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
-      if (token && (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED')) onAuthFailure(failure)
+      const failure = toApiError(caught, '뉴스 반응을 불러오지 못했습니다.')
+      if (token && isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     })
-    return () => { controller.abort(); mutation.current?.abort() }
-  }, [articleId, token, revision, onAuthFailure])
+    return () => { controller.abort(); mutation.cancel() }
+  }, [articleId, token, revision, onAuthFailure, mutation.cancel])
 
   async function toggle() {
-    if (!token || !state || mutation.current) return
-    const controller = new AbortController()
-    mutation.current = controller
+    if (!token || !state) return
+    const controller = mutation.start()
+    if (!controller) return
     setPending(true)
     setError('')
     try {
@@ -42,11 +43,11 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
       if (!controller.signal.aborted) setState(result)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '뉴스 반응을 저장하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     } finally {
-      if (mutation.current === controller) mutation.current = null
+      mutation.finish(controller)
       if (!controller.signal.aborted) setPending(false)
     }
   }

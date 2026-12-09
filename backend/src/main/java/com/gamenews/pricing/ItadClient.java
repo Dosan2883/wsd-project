@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.SafeUrls;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -34,11 +35,7 @@ public class ItadClient implements ItadGateway {
     private final ExternalHttpSupport http;
 
     @Autowired
-    public ItadClient(ObjectMapper json, ItadProperties properties) {
-        this(json, properties, new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(), MAX_BODY_BYTES));
-    }
-
-    ItadClient(ObjectMapper json, ItadProperties properties, ExternalHttpSupport http) {
+    public ItadClient(ObjectMapper json, ItadProperties properties, ExternalHttpSupport http) {
         this.json = json;
         this.reader = json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS,
             DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -141,7 +138,7 @@ public class ItadClient implements ItadGateway {
             var request = HttpRequest.newBuilder(API_ROOT.resolve(path)).timeout(Duration.ofMillis(properties.getTimeoutMs()))
                 .header("ITAD-API-Key", properties.getApiKey()).header("Accept", "application/json")
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
-            response = http.send(request);
+            response = http.send(request, () -> () -> {}, properties.getMaxRetries(), MAX_BODY_BYTES);
         } catch (ExternalHttpSupport.FetchException error) {
             throw new ItadException(error.getMessage());
         } catch (IOException | IllegalArgumentException error) {
@@ -175,14 +172,6 @@ public class ItadClient implements ItadGateway {
 
     private static String dealUrl(JsonNode value) {
         String text = text(value, 2048);
-        if (text == null) return null;
-        try {
-            var url = URI.create(text);
-            if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
-                && (url.getPort() == -1 || url.getPort() == 443)) return text;
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-        return null;
+        return SafeUrls.https(text, 2048);
     }
 }

@@ -53,7 +53,7 @@ public class ModerationService {
 
     @Transactional(readOnly = true)
     public ReportService.Results<Member> members(String query, UserAccount.Status status, int page, int size) {
-        String pattern = "%" + query.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        String pattern = com.gamenews.articles.SearchPatterns.contains(query);
         return ReportService.Results.from(users.findForAdmin(status, pattern, PageRequest.of(page, size, Sort.by("id")))
             .map(Member::from));
     }

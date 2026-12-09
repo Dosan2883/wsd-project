@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate } from './articles'
 import AdminActionForm from './AdminActionForm'
 import type { ManagedUser, ResultPage } from './reports'
 import { userStatuses } from './reports'
+import Pagination from './Pagination'
 
 export default function UserManagement({ token, currentUserId, onAuthFailure }: {
   token: string; currentUserId: number; onAuthFailure: (failure: ApiError) => void
@@ -25,9 +26,10 @@ export default function UserManagement({ token, currentUserId, onAuthFailure }: 
     if (query.status) params.set('status', query.status)
     api<ResultPage<ManagedUser>>(`/admin/users?${params}`, { token, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setData(result)
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '회원 목록을 불러오지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     })
     return () => controller.abort()
@@ -78,11 +80,9 @@ export default function UserManagement({ token, currentUserId, onAuthFailure }: 
             </button>}
         </li>)}</ul>
         {data.items.length === 0 && <p className="news-state">이 페이지에 표시할 회원이 없습니다.</p>}
-        {(query.page > 0 || data.totalPages > 1) && <nav className="pagination" aria-label="회원 목록 페이지">
-          <button className="filter-button" type="button" disabled={query.page === 0} onClick={() => { setSelected(null); setQuery({ ...query, page: query.page - 1 }) }}>이전</button>
-          <span aria-current="page">{query.page + 1} 페이지</span>
-          <button className="filter-button" type="button" disabled={query.page + 1 >= data.totalPages} onClick={() => { setSelected(null); setQuery({ ...query, page: query.page + 1 }) }}>다음</button>
-        </nav>}
+        {(query.page > 0 || data.totalPages > 1) && <Pagination page={query.page} totalPages={data.totalPages}
+          label="회원 목록 페이지" onPageChange={nextPage => { setSelected(null); setQuery({ ...query, page: nextPage }) }}
+          pageLabel={current => `${current + 1} 페이지`} />}
       </>}
   </main>
 }

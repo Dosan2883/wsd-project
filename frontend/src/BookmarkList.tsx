@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { useEffect, useState } from 'react'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { koreanDate, trustedThumbnail } from './articles'
 import { GamePriceSummary } from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
+import type { PageResponse } from './api'
+import Pagination from './Pagination'
+import { useAbortableAction } from './useAbortableAction'
 
 type Bookmark = {
   gameId: number; name: string; steamAppId: number; coverUrl: string | null; genres: string[]
   releaseDate: string | null; publishedArticleCount: number; price: GamePrice; bookmarkedAt: string
 }
-type Bookmarks = { items: Bookmark[]; page: number; size: number; totalElements: number; totalPages: number }
+type Bookmarks = PageResponse<Bookmark>
 
 export default function BookmarkList({ token, onAuthFailure }: {
   token: string; onAuthFailure: (failure: ApiError) => void
@@ -20,7 +23,7 @@ export default function BookmarkList({ token, onAuthFailure }: {
   const [writeError, setWriteError] = useState('')
   const [notice, setNotice] = useState('')
   const [removing, setRemoving] = useState<number | null>(null)
-  const mutation = useRef<AbortController | null>(null)
+  const mutation = useAbortableAction()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -29,20 +32,20 @@ export default function BookmarkList({ token, onAuthFailure }: {
       if (controller.signal.aborted) return
       if (result.items.length === 0 && page > 0) setPage(Math.max(0, result.totalPages - 1))
       else setData(result)
-    }).catch((failure: ApiError) => {
+    }).catch(caught => {
       if (controller.signal.aborted) return
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '관심 게임을 불러오지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure.message)
     })
     return () => controller.abort()
   }, [token, page, revision, onAuthFailure])
 
-  useEffect(() => () => mutation.current?.abort(), [token])
+  useEffect(() => mutation.cancel, [token, mutation.cancel])
 
   async function remove(gameId: number) {
-    if (mutation.current) return
-    const controller = new AbortController()
-    mutation.current = controller
+    const controller = mutation.start()
+    if (!controller) return
     setRemoving(gameId); setWriteError(''); setNotice('')
     try {
       await api(`/games/${gameId}/bookmark`, { method: 'DELETE', token, signal: controller.signal })
@@ -51,11 +54,11 @@ export default function BookmarkList({ token, onAuthFailure }: {
       setRevision(value => value + 1)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = caught as ApiError
-      if (failure.status === 401 || failure.code === 'ACCOUNT_SUSPENDED') onAuthFailure(failure)
+      const failure = toApiError(caught, '즐겨찾기를 해제하지 못했습니다.')
+      if (isAuthFailure(failure)) onAuthFailure(failure)
       else setWriteError(failure.message)
     } finally {
-      if (mutation.current === controller) mutation.current = null
+      mutation.finish(controller)
       if (!controller.signal.aborted) setRemoving(null)
     }
   }
@@ -88,11 +91,8 @@ export default function BookmarkList({ token, onAuthFailure }: {
               </button>
             </div>
           </li>)}</ul>}
-        {(page > 0 || data.totalPages > 1) && <nav className="pagination" aria-label="즐겨찾기 페이지">
-          <button className="filter-button" type="button" disabled={removing !== null || page === 0} onClick={() => setPage(page - 1)}>이전</button>
-          <span aria-current="page">{page + 1} 페이지</span>
-          <button className="filter-button" type="button" disabled={removing !== null || page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>다음</button>
-        </nav>}
+        {(page > 0 || data.totalPages > 1) && <Pagination page={page} totalPages={data.totalPages} label="즐겨찾기 페이지"
+          onPageChange={setPage} disabled={removing !== null} pageLabel={current => `${current + 1} 페이지`} />}
       </>}
   </main>
 }

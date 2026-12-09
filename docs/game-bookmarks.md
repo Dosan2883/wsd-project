@@ -23,7 +23,7 @@
 
 마이페이지 항목은 `gameId`, `name`, `steamAppId`, `coverUrl`, `genres`, `releaseDate`, `publishedArticleCount`, `price`, `bookmarkedAt`입니다. 가격은 저장된 배치 조회 결과를 사용하며 GET 요청에서 외부 가격 동기화를 실행하지 않습니다. 판매가를 확인하지 못한 상태는 안내 문구로 표시하고 0원으로 치환하지 않습니다.
 
-마이페이지와 카탈로그의 `page`는 0부터, `size`는 1–50입니다. 가격 국가 `country`는 기본 KR이며 US도 지원합니다. 카탈로그는 `q` 게임명 검색, `genre` 장르 검색, `onSale=true`(또는 `onlyDiscounted=true`) 할인 필터와 `sort=news_desc`(공개 뉴스 수순), `name_asc`, `release_desc`를 지원합니다. 가격이 만료되었거나 연동이 비활성이면 할인 게임으로 분류하지 않습니다. 가격·뉴스 수·즐겨찾기 상태는 현재 페이지의 게임 ID로 일괄 조회합니다.
+마이페이지와 카탈로그의 `page`는 0부터, `size`는 1–50입니다. 가격 국가 `country`는 기본 KR이며 US도 지원합니다. 카탈로그는 `q` 게임명 검색, `genre` 장르 검색, `onSale=true` 할인 필터와 `sort=news_desc`(공개 뉴스 수순), `name_asc`, `release_desc`를 지원합니다. 이전 요청과의 호환을 위해 `onlyDiscounted`도 같은 필터 별칭으로 유지합니다. 가격이 만료되었거나 연동이 비활성이면 할인 게임으로 분류하지 않습니다. 가격·뉴스 수·즐겨찾기 상태는 현재 페이지의 게임 ID로 일괄 조회합니다.
 
 게임 상세와 카탈로그는 공개 조회를 유지합니다. 유효한 회원 토큰을 보내면 해당 회원의 `bookmarked`를 반환하고, 토큰이 없으면 false를 반환합니다. 잘못된 토큰은 401, 정지 회원 토큰은 403입니다. 게임 즐겨찾기 쓰기·마이페이지·관심 게임 뉴스 필터에는 로그인이 필요하며, 없는 게임의 즐겨찾기 요청은 404 `GAME_NOT_FOUND`입니다.
 

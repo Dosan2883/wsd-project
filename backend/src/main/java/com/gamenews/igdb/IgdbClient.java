@@ -2,6 +2,7 @@ package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.*;
 import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.SafeUrls;
 import java.net.URI;
 import java.net.http.*;
 import java.time.*;
@@ -22,10 +23,14 @@ public class IgdbClient implements IgdbGateway {
     private final URI endpoint;
     private final BiConsumer<String, JsonNode> responseRecorder;
 
-    @Autowired
     public IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter) {
         this(json, properties, tokens, limiter, ENDPOINT,
             new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(), 4 * 1024 * 1024));
+    }
+    @Autowired
+    public IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter,
+                      ExternalHttpSupport http) {
+        this(json, properties, tokens, limiter, ENDPOINT, http);
     }
     IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter,
                URI endpoint, ExternalHttpSupport http) {
@@ -108,7 +113,7 @@ public class IgdbClient implements IgdbGateway {
                 .header("Accept", "application/json").header("Content-Type", "text/plain")
                 .POST(HttpRequest.BodyPublishers.ofString(query)).build();
             HttpResponse<byte[]> response;
-            try { response = http.send(request, limiter::acquire); }
+            try { response = http.send(request, limiter::acquire, properties.getMaxRetries(), 4 * 1024 * 1024); }
             catch (ExternalHttpSupport.FetchException error) { throw new IgdbException(error.getMessage()); }
             if (response.statusCode() == 401) {
                 tokens.invalidate(token);
@@ -199,11 +204,6 @@ public class IgdbClient implements IgdbGateway {
         return steam;
     }
     private static String safeHttps(String url) {
-        if (url == null || url.length() > 2048) return null;
-        try {
-            var uri = URI.create(url);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null
-                && (uri.getPort() == -1 || uri.getPort() == 443) ? uri.toASCIIString() : null;
-        } catch (IllegalArgumentException invalid) { return null; }
+        return SafeUrls.https(url, 2048);
     }
 }

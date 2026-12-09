@@ -25,6 +25,8 @@ cd backend
 .\run-steam.ps1
 ```
 
+오래된 Maven 산출물 때문에 기동에 문제가 있으면 `.\run-steam.ps1 -Clean`으로 `backend/target`을 정리한 뒤 실행할 수 있습니다.
+
 실행 스크립트가 JDK 21을 선택하고, 현재 터미널에 `JWT_SECRET`이 없으면 난수 키를 생성합니다. 키 값은 출력하거나 파일에 저장하지 않습니다. Steam 수집 프로필로 실행하며 전체 서버 로그는 `.cache/backend-steam-startup.log`에 저장합니다. 다음과 같이 직접 실행할 수도 있습니다. 환경변수 설정은 **새 터미널마다** 필요합니다.
 
 PowerShell 7에서 직접 실행:
@@ -52,7 +54,7 @@ npm run dev
 
 같은 파일 DB를 사용하는 API 서버는 하나만 실행하세요. `Process terminated with exit code: 1` 위쪽 로그에 `The file is locked`가 있으면 기존 API 서버가 DB를 사용 중입니다. 기존 서버를 실행한 터미널에서 `Ctrl+C`로 종료한 뒤 다시 실행하세요. 종료 후에도 계정과 글은 파일 DB에 유지됩니다.
 
-`Could not resolve placeholder 'JWT_SECRET'`이면 JWT 키가 없는 터미널에서 실행한 것입니다. 같은 터미널에서 키를 설정하거나 `run-steam.ps1`을 사용하세요. `.env.example`은 예시 파일이며 `.env` 파일을 만들어도 자동으로 로드하지 않습니다. 운영 실행에서는 계속 `JWT_SECRET`을 명시적으로 설정해야 합니다.
+JWT 시작 오류가 JWT_SECRET 누락·Base64 형식·길이 중 무엇인지 구분해 안내합니다. 같은 터미널에서 키를 설정하거나 `run-steam.ps1`을 사용하세요. `.env.example`은 예시 파일이며 `.env` 파일을 만들어도 자동으로 로드하지 않습니다. 운영 실행에서는 계속 `JWT_SECRET`을 명시적으로 설정해야 합니다.
 
 서버 내부 `ArticleStore`를 Steam 수집 모듈에 연결했습니다. 공식 공지를 BBCode·HTML 정제 후 자동 공개하며, 썸네일·발췌·실행 이력을 저장합니다. 글 API는 [docs/articles.md](docs/articles.md), 실제 수집은 [docs/steam-ingestion.md](docs/steam-ingestion.md)를 참고하세요.
 
@@ -74,7 +76,7 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 - 이메일 앞뒤 공백 제거, 전체 소문자 변환 후 DB UNIQUE 적용. 동시 가입도 하나만 성공합니다.
 - 비밀번호는 8자 이상, UTF-8 72바이트 이하. 공백만 있는 값은 거절하며 비밀번호 자체는 공백 제거·대소문자 변환을 하지 않습니다. BCrypt cost 12로 해시하고 응답에 해시를 포함하지 않습니다.
 - 가입 DTO는 이메일·비밀번호만 허용합니다. `role`, `status` 등 알 수 없는 필드를 보내면 400이며 계정을 만들지 않습니다.
-- JWT는 HS256만 허용하고 서명, `exp`, `iat`, `iss`, `aud`, `sub`, 선택적 `nbf`를 검증합니다. 유효기간 30분, 시계 오차 유예 0초. `JWT_SECRET`은 Base64 인코딩한 난수 32바이트 이상이어야 하며 누락·짧은 키로는 시작하지 않습니다.
+- JWT는 HS256만 허용하고 서명, `exp`, `iat`, `iss`, `aud`, `sub`, 선택적 `nbf`를 검증합니다. 유효기간 30분, 시계 오차 유예 0초. `JWT_SECRET`은 Base64 인코딩한 난수 32바이트 이상이어야 하며 누락·잘못된 Base64·짧은 키를 구분해 안내하고 시작하지 않습니다.
 - 모든 보호 요청은 현재 DB의 role/status를 조회합니다. JWT의 role 주장을 신뢰하지 않으므로 기존 토큰도 회원 정지·관리자 권한 회수 직후 거절됩니다.
 - 개정 계획의 3번 → 1단계에 맞춰 토큰·만료 시각만 탭 단위 `sessionStorage`에 저장합니다. 새로고침하면 `/api/me`로 현재 역할·상태를 재검증한 뒤 로그인 화면을 복원합니다. 검증 실패·만료·로그아웃 시 메모리와 저장소를 비우며, 진행 중 요청도 취소합니다. `localStorage`와 쿠키는 사용하지 않습니다.
 - 정지 계정은 로그인과 보호 API 모두 403과 `suspension.reason`, `suspension.suspendedAt`을 반환합니다. 화면은 사유·정지 일시를 한국 시간으로 안내합니다. 기존 DB는 V3 마이그레이션으로 확장하며 알 수 없는 과거 정지 시각은 미등록으로 보존합니다.

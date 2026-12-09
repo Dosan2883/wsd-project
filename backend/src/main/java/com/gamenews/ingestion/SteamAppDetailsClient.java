@@ -3,6 +3,7 @@ package com.gamenews.ingestion;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.TextExcerpt;
+import com.gamenews.common.SafeUrls;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -45,9 +46,13 @@ public class SteamAppDetailsClient {
     private final Semaphore requests = new Semaphore(1, true);
     private Long lastStartNanos;
 
-    @Autowired
     public SteamAppDetailsClient(ObjectMapper json) {
         this(json, ENDPOINT, new ExternalHttpSupport((int) TIMEOUT.toMillis(), 0, 4 * 1024 * 1024));
+    }
+
+    @Autowired
+    public SteamAppDetailsClient(ObjectMapper json, ExternalHttpSupport http) {
+        this(json, ENDPOINT, http);
     }
 
     SteamAppDetailsClient(ObjectMapper json, URI endpoint, ExternalHttpSupport http) {
@@ -63,7 +68,7 @@ public class SteamAppDetailsClient {
         var uri = URI.create(endpoint + "?appids=" + appId + "&l=koreana&cc=kr");
         var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
             .header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
-        var response = http.send(request, this::acquire);
+        var response = http.send(request, this::acquire, 0, 4 * 1024 * 1024);
         if (response.statusCode() != 200) {
             throw new ExternalHttpSupport.FetchException("Steam 게임 상세 HTTP " + response.statusCode() + " 오류");
         }
@@ -156,15 +161,6 @@ public class SteamAppDetailsClient {
 
     private static String safeHttps(JsonNode value) {
         String url = text(value);
-        if (url == null || url.length() > 2048) return null;
-        try {
-            URI uri = URI.create(url);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
-                || (uri.getPort() != -1 && uri.getPort() != 443)) return null;
-            String safe = uri.toASCIIString();
-            return safe.length() <= 2048 ? safe : null;
-        } catch (IllegalArgumentException invalid) {
-            return null;
-        }
+        return SafeUrls.https(url, 2048);
     }
 }

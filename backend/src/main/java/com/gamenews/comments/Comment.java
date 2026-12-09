@@ -37,8 +37,8 @@ public class Comment {
     }
 
     public Long getId() { return id; }
-    public Long getArticleId() { return articleId; }
-    public Long getUserId() { return userId; }
+    public Long articleId() { return articleId; }
+    public Long userId() { return userId; }
     public String getBody() { return body; }
     public Status getStatus() { return status; }
     public long getVersion() { return version; }

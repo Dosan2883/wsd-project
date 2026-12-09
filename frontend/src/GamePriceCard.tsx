@@ -12,6 +12,8 @@ export type GamePrice = {
   discountPercent: number | null
   shopName: string | null
   dealUrl: string | null
+  historicalLow?: number | null
+  historicalLowCurrency?: string | null
   fetchedAt: string | null
   stale: boolean
   enabled: boolean
@@ -87,6 +89,9 @@ export default function GamePriceCard({ gameId, data }: { gameId: number; data?:
       </div>
       <dl className="game-price-meta">
         {price.shopName && <div><dt>판매 상점</dt><dd>{price.shopName}</dd></div>}
+        {typeof price.historicalLow === 'number' && Number.isFinite(price.historicalLow) && price.historicalLow >= 0
+          && price.historicalLowCurrency && /^[A-Z]{3}$/.test(price.historicalLowCurrency)
+          && <div><dt>역대 최저가</dt><dd>{new Intl.NumberFormat('ko-KR', { style: 'currency', currency: price.historicalLowCurrency, maximumFractionDigits: 2 }).format(price.historicalLow)}</dd></div>}
         <div><dt>기준 국가</dt><dd>{price.country}</dd></div>
         <div><dt>통화</dt><dd>{price.currency}</dd></div>
         {updatedAt && <div><dt>마지막 갱신</dt><dd><time dateTime={updatedAt}>{koreanDate(updatedAt)}</time> (한국 시간)</dd></div>}

@@ -6,16 +6,12 @@ import com.gamenews.auth.ApiException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.jsoup.Jsoup;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -25,8 +21,7 @@ import org.springframework.stereotype.Service;
 public class SteamStoreSearch {
     private static final int PAGE_SIZE = 25;
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT)
-        .followRedirects(HttpClient.Redirect.NEVER).build();
+    private final ExternalHttpSupport http;
     private final Semaphore requests = new Semaphore(4);
     private final ObjectMapper json;
     private final URI endpoint;
@@ -35,13 +30,18 @@ public class SteamStoreSearch {
     public record StorePage(List<StoreGame> items, int page, int totalElements, boolean hasNext) {}
 
     @Autowired
-    public SteamStoreSearch(ObjectMapper json) {
-        this(json, URI.create("https://store.steampowered.com/search/results/"));
+    public SteamStoreSearch(ObjectMapper json, ExternalHttpSupport http) {
+        this(json, URI.create("https://store.steampowered.com/search/results/"), http);
     }
 
     SteamStoreSearch(ObjectMapper json, URI endpoint) {
+        this(json, endpoint, new ExternalHttpSupport((int) TIMEOUT.toMillis(), 0, 1024 * 1024));
+    }
+
+    SteamStoreSearch(ObjectMapper json, URI endpoint, ExternalHttpSupport http) {
         this.json = json;
         this.endpoint = endpoint;
+        this.http = http;
     }
 
     public StorePage search(String query, int page) {
@@ -53,9 +53,8 @@ public class SteamStoreSearch {
             var uri = URI.create(endpoint + "?category1=998&infinite=1&cc=kr&l=koreana&start="
                 + start + "&count=" + PAGE_SIZE + "&term=" + term + order);
             var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Accept", "application/json").build();
-            var future = http.sendAsync(request, info -> new SteamResponseBody(1024 * 1024));
             try {
-                var response = future.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                var response = http.send(request, () -> () -> {}, 0, 1024 * 1024);
                 if (response.statusCode() != 200) throw unavailable();
                 JsonNode result = json.readTree(response.body());
                 if (result == null || !result.path("success").asBoolean(false)
@@ -66,12 +65,7 @@ public class SteamStoreSearch {
                 if (total < 0) throw unavailable();
                 var games = parseGames(result.path("results_html").asText());
                 return new StorePage(games, page, total, start + PAGE_SIZE < total);
-            } catch (InterruptedException error) {
-                future.cancel(true);
-                Thread.currentThread().interrupt();
-                throw unavailable();
-            } catch (TimeoutException | ExecutionException | IOException error) {
-                future.cancel(true);
+            } catch (ExternalHttpSupport.FetchException | IOException error) {
                 throw unavailable();
             }
         } finally {
