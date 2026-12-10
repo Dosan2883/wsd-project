@@ -1,3 +1,5 @@
+import { useLocale } from './i18n/LocaleContext'
+
 type Props = {
   page: number
   totalPages: number
@@ -11,7 +13,8 @@ type Props = {
 }
 
 export default function Pagination({ page, totalPages, label, onPageChange, hrefForPage, disabled = false,
-  pageLabel = (current, total) => `${current + 1} / ${Math.max(1, total)}`, previousLabel = '이전', nextLabel = '다음' }: Props) {
+  pageLabel, previousLabel, nextLabel }: Props) {
+  const { t, formatNumber } = useLocale()
   const previous = page - 1
   const next = page + 1
   const button = (target: number, text: string, unavailable: boolean) => {
@@ -23,8 +26,8 @@ export default function Pagination({ page, totalPages, label, onPageChange, href
   }
 
   return <nav className="pagination" aria-label={label}>
-    {button(previous, previousLabel, page <= 0)}
-    <span aria-current="page">{pageLabel(page, totalPages)}</span>
-    {button(next, nextLabel, page + 1 >= totalPages)}
+    {button(previous, previousLabel ?? t('paginationPrevious'), page <= 0)}
+    <span aria-current="page">{pageLabel?.(page, totalPages) ?? `${formatNumber(page + 1)} / ${formatNumber(Math.max(1, totalPages))}`}</span>
+    {button(next, nextLabel ?? t('paginationNext'), page + 1 >= totalPages)}
   </nav>
 }

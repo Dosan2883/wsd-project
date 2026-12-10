@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
-import { koreanDate } from './articles'
+import { useLocale } from './i18n/LocaleContext'
 import type { Game } from './articles'
+import { localizedGameName } from './articles'
 import { actionLabels, commentStatuses, reasonLabels, statusLabels, targetLabels, userStatuses } from './reports'
 import type { ActionKind, ModerationAction, Report, ReportDetail, UserSnapshot } from './reports'
 import AdminActionForm from './AdminActionForm'
@@ -11,7 +12,7 @@ import Pagination from './Pagination'
 export type Access = { token: string; onAuthFailure: (failure: ApiError) => void }
 
 export function useReportData<T>(path: string | null, { token, onAuthFailure }: Access) {
-  const [result, setResult] = useState<{ path: string; data?: T; error?: string } | null>(null)
+  const [result, setResult] = useState<{ path: string; data?: T; error?: ApiError } | null>(null)
   const [refresh, setRefresh] = useState(0)
   useEffect(() => {
     if (!path) return
@@ -20,9 +21,9 @@ export function useReportData<T>(path: string | null, { token, onAuthFailure }: 
       if (!controller.signal.aborted) setResult({ path, data })
     }).catch(caught => {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '신고 정보를 불러오지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
-      else setResult({ path, error: failure.message })
+      else setResult({ path, error: failure })
     })
     return () => controller.abort()
   }, [path, token, onAuthFailure, refresh])
@@ -31,68 +32,74 @@ export function useReportData<T>(path: string | null, { token, onAuthFailure }: 
   return { ...(result && result.path === path ? result : null), reload }
 }
 
-export function LoadNotice({ error, reload }: { error?: string; reload: () => void }) {
+export function LoadNotice({ error, reload }: { error?: ApiError; reload: () => void }) {
+  const { t, showError } = useLocale()
   return error ? <div className="news-state">
-    <p className="error" role="alert">{error}</p>
-    <button type="button" className="filter-button" onClick={reload}>다시 시도</button>
-  </div> : <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />불러오는 중입니다…</p>
+    <p className="error" role="alert">{showError(error, 'adminReportLoadError')}</p>
+    <button type="button" className="filter-button" onClick={reload}>{t('adminRetry')}</button>
+  </div> : <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />{t('adminReportLoading')}</p>
 }
 
 export function Pages({ page, totalPages, go }: { page: number; totalPages: number; go: (page: number) => void }) {
+  const { t, formatNumber } = useLocale()
   if (page === 0 && totalPages <= 1) return null
-  return <Pagination page={page} totalPages={totalPages} label="신고 페이지" onPageChange={go}
-    pageLabel={current => `${current + 1} 페이지`} />
+  return <Pagination page={page} totalPages={totalPages} label={t('adminReportPages')} onPageChange={go}
+    pageLabel={current => t('adminPage', { page: formatNumber(current + 1) })} />
 }
 
 export function ReportEntry({ report, count, onOpen }: { report: Report; count?: number; onOpen?: () => void }) {
-  const title = report.targetType === 'ARTICLE' ? report.targetSnapshot.title : `${targetLabels[report.targetType]} #${report.targetId}`
+  const { t, formatDateTime, formatNumber } = useLocale()
+  const title = report.targetType === 'ARTICLE' ? report.targetSnapshot.title
+    : t('adminTargetId', { target: t(targetLabels[report.targetType]), id: report.targetId })
   return <li className="report-entry">
     <div className="report-badges">
-      <span className={`report-badge ${report.status.toLowerCase()}`}>{statusLabels[report.status]}</span>
-      {count !== undefined && <span className="report-badge">신고 {count}건</span>}
+      <span className={`report-badge ${report.status.toLowerCase()}`}>{t(statusLabels[report.status])}</span>
+      {count !== undefined && <span className="report-badge">{t(count === 1 ? 'adminReportSingleCount' : 'adminReportCount', { count: formatNumber(count) })}</span>}
     </div>
     <h2>{onOpen ? <button className="report-title-button" type="button" onClick={onOpen}>{title}</button> : title}</h2>
-    <p>{reasonLabels[report.reasonCode]} · <time dateTime={report.createdAt}>{koreanDate(report.createdAt)}</time></p>
-    {report.resolutionNote && <p className="report-text">처리 사유 · {report.resolutionNote}</p>}
+    <p>{t(reasonLabels[report.reasonCode])} · <time dateTime={report.createdAt}>{formatDateTime(report.createdAt)}</time></p>
+    {report.resolutionNote && <p className="report-text">{t('adminDecisionReasonText', { reason: report.resolutionNote })}</p>}
   </li>
 }
 
 function TargetComparison({ heading, state }: { heading: string; state: ReportDetail['current'] | UserSnapshot }) {
+  const { t } = useLocale()
   return <section className="report-state">
     <h2>{heading}</h2>
     {'title' in state ? <>
       <h3>{state.title}</h3>
-      <p>{state.gameName ?? '미분류'} · {state.status === 'PUBLISHED' ? '공개' : '숨김'}</p>
+      <p>{state.gameName ?? t('adminUnclassified')} · {t(state.status === 'PUBLISHED' ? 'adminPublic' : 'adminHidden')}</p>
       <p className="report-text">{state.excerpt}</p>
     </> : 'evidence' in state ? <>
-      <p>사용자 #{state.user.id} · {userStatuses[state.user.status]}</p>
-      <h3>근거 댓글 #{state.evidence.id}</h3>
+      <p>{t('adminTargetId', { target: t('adminTargetUser'), id: state.user.id })} · {t(userStatuses[state.user.status])}</p>
+      <h3>{t('adminEvidenceComment', { id: state.evidence.id })}</h3>
       <p className="report-text">{state.evidence.body}</p>
     </> : 'body' in state ? <>
-      <p>댓글 #{state.id} · {commentStatuses[state.status]}</p>
+      <p>{t('adminTargetId', { target: t('adminTargetComment'), id: state.id })} · {t(commentStatuses[state.status])}</p>
       {state.status !== 'DELETED' && <p className="report-text">{state.body}</p>}
     </> : <>
-      <p>사용자 #{state.id} · {userStatuses[state.status]}</p>
-      {state.suspensionReason && <p className="report-text">정지 사유 · {state.suspensionReason}</p>}
+      <p>{t('adminTargetId', { target: t('adminTargetUser'), id: state.id })} · {t(userStatuses[state.status])}</p>
+      {state.suspensionReason && <p className="report-text">{t('adminSuspensionReason', { reason: state.suspensionReason })}</p>}
     </>}
   </section>
 }
 
 export function ReportDetailScreen({ id, goBack, ...access }: Access & { id: number; goBack: () => void }) {
+  const { t } = useLocale()
   const { data, error, reload } = useReportData<ReportDetail>(`/admin/reports/${id}`, access)
   const [updated, setUpdated] = useState<ReportDetail | null>(null)
   const detail = updated ?? data
   return <main className="news-layout report-layout">
-    <button className="text-button back-to-list" type="button" onClick={goBack}>← 신고함으로</button>
-    <h1>신고 상세</h1>
+    <button className="text-button back-to-list" type="button" onClick={goBack}>{t('adminBackToReports')}</button>
+    <h1>{t('adminReportDetail')}</h1>
     {!detail ? <LoadNotice error={error} reload={reload} /> : <>
       <ul className="report-list"><ReportEntry report={detail.report} count={detail.reportCount} /></ul>
       {detail.report.description && <p className="report-text report-description">{detail.report.description}</p>}
       <div className="report-comparison">
-        <TargetComparison heading={`접수 당시 ${targetLabels[detail.report.targetType]}`} state={detail.report.targetSnapshot} />
-        <TargetComparison heading={`현재 ${targetLabels[detail.report.targetType]}`} state={detail.current} />
+        <TargetComparison heading={t('adminTargetAtReport', { target: t(targetLabels[detail.report.targetType]) })} state={detail.report.targetSnapshot} />
+        <TargetComparison heading={t('adminCurrentTarget', { target: t(targetLabels[detail.report.targetType]) })} state={detail.current} />
       </div>
-      {updated && <p className="notice" role="status">신고 처리가 저장되었습니다.</p>}
+      {updated && <p className="notice" role="status">{t('adminReportSaved')}</p>}
       {detail.report.status === 'OPEN' && <ModerationForm detail={detail} {...access} onComplete={setUpdated} onRefresh={reload} />}
     </>}
   </main>
@@ -101,6 +108,7 @@ export function ReportDetailScreen({ id, goBack, ...access }: Access & { id: num
 function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }: Access & {
   detail: ReportDetail; onComplete: (detail: ReportDetail) => void; onRefresh: () => void
 }) {
+  const { locale, t, formatNumber, showError } = useLocale()
   const [action, setAction] = useState<ActionKind | ''>('')
   const [gameId, setGameId] = useState('')
   const [reason, setReason] = useState('')
@@ -136,7 +144,7 @@ function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }:
       if (!controller.signal.aborted) onComplete(result)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '신고 처리를 완료하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure)
     } finally {
@@ -146,52 +154,53 @@ function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }:
   }
 
   return <form className="report-form report-decision" onSubmit={submit}>
-    <label htmlFor="moderation-action">처리 방식</label>
+    <label htmlFor="moderation-action">{t('adminModerationAction')}</label>
     <select id="moderation-action" required value={action} disabled={pending} onChange={event => { setAction(event.target.value as ActionKind); setGameId('') }}>
-      <option value="">선택해 주세요</option>
-      {selections.map(value => <option key={value} value={value}>{actionLabels[value]}</option>)}
+      <option value="">{t('adminSelectAction')}</option>
+      {selections.map(value => <option key={value} value={value}>{t(actionLabels[value])}</option>)}
     </select>
     {isReclassification && <>
-      <label htmlFor="moderation-game">정정할 게임</label>
+      <label htmlFor="moderation-game">{t('adminCorrectGame')}</label>
       <select id="moderation-game" required value={gameId} disabled={pending || !games.data} onChange={event => setGameId(event.target.value)}>
-        <option value="">{games.data ? '게임을 선택해 주세요' : '게임을 불러오는 중…'}</option>
-        {games.data?.filter(game => game.id !== currentGameId).map(game => <option key={game.id} value={game.id}>{game.name}</option>)}
+        <option value="">{t(games.data ? 'adminSelectGame' : 'adminGamesLoading')}</option>
+        {games.data?.filter(game => game.id !== currentGameId).map(game => <option key={game.id} value={game.id}>{localizedGameName(game, locale)}</option>)}
       </select>
       {games.error && <LoadNotice error={games.error} reload={games.reload} />}
     </>}
-    <label htmlFor="moderation-reason">처리 사유</label>
+    <label htmlFor="moderation-reason">{t('adminDecisionReason')}</label>
     <textarea id="moderation-reason" rows={3} maxLength={limit} required value={reason} disabled={pending} onChange={event => setReason(event.target.value)} />
-    {reason.length > limit && <p className="field-help">처리 사유는 {limit}자 이하로 입력해 주세요.</p>}
-    {error && <p className="error" role="alert">{error.message}</p>}
-    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>상세 새로고침</button>}
+    {reason.length > limit && <p className="field-help">{t('adminReasonLimit', { limit: formatNumber(limit) })}</p>}
+    {error && <p className="error" role="alert">{showError(error, 'adminModerationError')}</p>}
+    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>{t('adminRefreshDetail')}</button>}
     <button className="filter-button" type="submit" disabled={pending || !action || !reason.trim() || reason.length > limit || error?.status === 409 || (isReclassification && !gameId)}>
-      {pending ? '저장 중…' : '처리 저장'}
+      {t(pending ? 'adminSaving' : 'adminSaveDecision')}
     </button>
   </form>
 }
 
 function actionState(entry: ModerationAction, side: 'beforeState' | 'afterState') {
   const state = entry[side]
-  if (state.article) return state.article.status === 'PUBLISHED' ? '공개' : '숨김'
+  if (state.article) return state.article.status === 'PUBLISHED' ? 'adminPublic' : 'adminHidden'
   if (state.comment) return commentStatuses[state.comment.status]
   if (state.user) return userStatuses[state.user.status]
-  return '상태 기록 없음'
+  return 'adminNoState'
 }
 
 export function RestoreAction({ entry, onComplete, onRefresh, ...access }: Access & {
   entry: ModerationAction; onComplete: () => void; onRefresh: () => void
 }) {
+  const { t } = useLocale()
   const [open, setOpen] = useState(false)
   const state = entry.afterState
   let target: { resource: string; version: number; label: string } | null = null
   if (entry.action === 'HIDE_ARTICLE' && state.article?.status === 'HIDDEN') {
-    target = { resource: 'articles', version: state.article.version, label: '뉴스 복구' }
+    target = { resource: 'articles', version: state.article.version, label: t('adminRestoreArticle') }
   }
   if (entry.action === 'HIDE_COMMENT' && state.comment?.status === 'HIDDEN') {
-    target = { resource: 'comments', version: state.comment.version, label: '댓글 복구' }
+    target = { resource: 'comments', version: state.comment.version, label: t('adminRestoreComment') }
   }
   if (entry.action === 'SUSPEND_USER' && state.user?.status === 'SUSPENDED') {
-    target = { resource: 'users', version: state.user.version, label: '정지 해제' }
+    target = { resource: 'users', version: state.user.version, label: t('adminUserRestore') }
   }
   if (!target) return null
   return open ? <AdminActionForm {...access} path={`/admin/${target.resource}/${entry.targetId}/restore`}
@@ -200,6 +209,7 @@ export function RestoreAction({ entry, onComplete, onRefresh, ...access }: Acces
     : <button className="filter-button" type="button" onClick={() => setOpen(true)}>{target.label}</button>
 }
 
-export function actionStateText(entry: ModerationAction) {
-  return <>{actionState(entry, 'beforeState')} → {actionState(entry, 'afterState')}</>
+export function ActionStateText({ entry }: { entry: ModerationAction }) {
+  const { t } = useLocale()
+  return <>{t(actionState(entry, 'beforeState'))} → {t(actionState(entry, 'afterState'))}</>
 }

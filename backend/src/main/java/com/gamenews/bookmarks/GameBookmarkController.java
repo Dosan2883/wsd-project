@@ -26,7 +26,7 @@ public class GameBookmarkController {
     GameBookmarkService.BookmarkPage bookmarks(@AuthenticationPrincipal Jwt jwt,
         @RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size,
-        @RequestParam(defaultValue = "KR") String country) {
+        @RequestParam(required = false) String country) {
         return service.bookmarks(userId(jwt), page, size, country);
     }
 

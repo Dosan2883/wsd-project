@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
+import { useLocale } from './i18n/LocaleContext'
 import type { AdministrativeResult } from './reports'
 
 export default function AdminActionForm({ path, version, previousActionId, label, token, maxLength = 1000, onAuthFailure, onComplete, onCancel, onRefresh }: {
@@ -8,6 +9,7 @@ export default function AdminActionForm({ path, version, previousActionId, label
   onAuthFailure: (failure: ApiError) => void; onComplete: (result: AdministrativeResult) => void
   onCancel: () => void; onRefresh: () => void
 }) {
+  const { t, showError } = useLocale()
   const reasonId = useId()
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
@@ -29,7 +31,7 @@ export default function AdminActionForm({ path, version, previousActionId, label
       if (!controller.signal.aborted) onComplete(result)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '처리 요청을 완료하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
       else setError(failure)
     } finally {
@@ -39,16 +41,16 @@ export default function AdminActionForm({ path, version, previousActionId, label
   }
 
   return <form className="report-form admin-action-form" onSubmit={submit}>
-    <label htmlFor={reasonId}>{label} 사유</label>
+    <label htmlFor={reasonId}>{t('adminActionReason', { label })}</label>
     <textarea id={reasonId} rows={3} maxLength={maxLength} required value={reason} disabled={pending}
       onChange={event => setReason(event.target.value)} />
-    {error && <p className="error" role="alert">{error.message}</p>}
-    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>현재 상태 새로고침</button>}
+    {error && <p className="error" role="alert">{showError(error, 'adminSaveFailure')}</p>}
+    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>{t('adminRefreshState')}</button>}
     <div className="comment-actions">
       <button className="filter-button" type="submit" disabled={pending || !reason.trim() || error?.status === 409}>
-        {pending ? '저장 중…' : `${label} 저장`}
+        {pending ? t('adminSaving') : t('adminActionSave', { label })}
       </button>
-      <button className="text-button" type="button" disabled={pending} onClick={onCancel}>취소</button>
+      <button className="text-button" type="button" disabled={pending} onClick={onCancel}>{t('adminCancel')}</button>
     </div>
   </form>
 }

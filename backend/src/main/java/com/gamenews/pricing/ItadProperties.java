@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -11,7 +12,9 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("integration.itad")
 public class ItadProperties {
-    private static final List<String> SUPPORTED_COUNTRIES = List.of("KR", "US");
+    private static final List<String> SUPPORTED_COUNTRIES = List.of("KR", "US", "JP", "GB", "DE", "CA", "AU");
+    private static final Map<String, String> CURRENCIES = Map.of(
+        "KR", "KRW", "US", "USD", "JP", "JPY", "GB", "GBP", "DE", "EUR", "CA", "CAD", "AU", "AUD");
 
     private boolean enabled;
     private String apiKey = "";
@@ -53,6 +56,8 @@ public class ItadProperties {
     }
 
     public List<String> getAllowedCountries() { return allowedCountries; }
+
+    String currencyFor(String country) { return CURRENCIES.get(country); }
 
     public void setAllowedCountries(List<String> values) {
         var supported = (values == null ? SUPPORTED_COUNTRIES : values).stream().filter(Objects::nonNull)

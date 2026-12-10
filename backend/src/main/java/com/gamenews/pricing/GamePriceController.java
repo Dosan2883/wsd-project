@@ -22,6 +22,9 @@ public class GamePriceController {
         return service.read(id, country);
     }
 
+    @GetMapping("/prices/countries")
+    ItadPriceService.PriceCountries countries() { return service.countries(); }
+
     @PostMapping("/admin/prices/sync")
     ItadPriceService.SyncResult sync(@RequestParam(required = false) String country) {
         return service.syncAll(country);

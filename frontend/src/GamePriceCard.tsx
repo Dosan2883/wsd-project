@@ -1,6 +1,9 @@
 import { useEffect, useId, useState } from 'react'
-import { api } from './api'
-import { koreanDate, safeHttpsLink } from './articles'
+import { api, ApiError, toApiError } from './api'
+import { safeHttpsLink } from './articles'
+import { useLocale } from './i18n/LocaleContext'
+import type { Translate } from './i18n/types'
+import { useRegion } from './RegionContext'
 
 export type GamePrice = {
   gameId: number
@@ -19,84 +22,94 @@ export type GamePrice = {
   enabled: boolean
 }
 
-function priceMessage(price: GamePrice | null | undefined) {
-  if (price === undefined) return '가격 정보를 불러오는 중입니다…'
-  if (price === null) return '가격 정보를 불러오지 못했습니다.'
-  if (!price.enabled) return '가격 정보 연동이 비활성화되어 있습니다.'
+function priceMessage(price: GamePrice | null | undefined, t: Translate) {
+  if (price === undefined) return t('priceLoading')
+  if (price === null) return t('priceError')
+  if (!price.enabled) return t('priceDisabled')
   switch (price.status) {
-    case 'NO_LISTING': return `현재 기준 국가(${price.country})에서 확인된 판매 가격 정보가 없습니다.`
-    case 'UNMAPPED': return '가격 정보를 아직 연동하지 않았습니다.'
-    case 'EXPIRED': return '가격 정보의 유효 기간이 지났습니다. 다음 갱신 후 표시합니다.'
-    default: return '현재 가격 정보를 확인할 수 없습니다.'
+    case 'NO_LISTING': return t('priceNoListing', { country: price.country })
+    case 'UNMAPPED': return t('priceUnmapped')
+    case 'EXPIRED': return t('priceExpired')
+    default: return t('priceUnavailable')
   }
 }
 
-function formatPrices(price: GamePrice) {
+export function cachedPriceNeedsRefresh(price: GamePrice) {
+  return price.enabled && (price.status === 'UNMAPPED' || price.status === 'FAILED' || price.status === 'EXPIRED')
+}
+
+function formatPrices(price: GamePrice, formatCurrency: (amount: number, currency: string) => string) {
   if (price.currentPrice === null || !Number.isFinite(price.currentPrice) || price.currentPrice < 0 || !price.currency
     || !/^[A-Z]{3}$/.test(price.currency)) return null
 
-  const formatter = new Intl.NumberFormat('ko-KR', { style: 'currency', currency: price.currency, maximumFractionDigits: 2 })
   const regular = price.regularPrice
   return {
-    current: formatter.format(price.currentPrice),
-    regular: regular !== null && Number.isFinite(regular) && regular >= 0 ? formatter.format(regular) : null,
+    current: formatCurrency(price.currentPrice, price.currency),
+    regular: regular !== null && Number.isFinite(regular) && regular >= 0 ? formatCurrency(regular, price.currency) : null,
     free: price.currentPrice === 0 && regular === 0,
   }
 }
 
 export function GamePriceSummary({ price }: { price: GamePrice }) {
-  const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price) : null
+  const { t, formatCurrency, formatNumber } = useLocale()
+  const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
   return <div className="game-price-summary">{amounts ? <>
-    <strong>{amounts.free ? '무료 플레이' : amounts.current}</strong>
-    {(price.discountPercent ?? 0) > 0 && <span className="badge">-{price.discountPercent}%</span>}
+    <strong>{amounts.free ? t('priceFree') : amounts.current}</strong>
+    {(price.discountPercent ?? 0) > 0 && <span className="badge">-{formatNumber(price.discountPercent!)}%</span>}
     {price.shopName && <span>{price.shopName}</span>}
-    {price.stale && <span>마지막 확인 가격</span>}
-  </> : <span>{priceMessage(price)}</span>}</div>
+    {price.stale && <span>{t('priceStale')}</span>}
+  </> : <span>{priceMessage(price, t)}</span>}</div>
 }
 
 export default function GamePriceCard({ gameId, data }: { gameId: number; data?: GamePrice }) {
+  const { t, formatCurrency, formatDateTime, formatNumber, showError } = useLocale()
+  const { country, countries, ready } = useRegion()
   const titleId = useId()
-  const [price, setPrice] = useState<GamePrice | null | undefined>(data)
+  const [fetchedPrice, setFetchedPrice] = useState<GamePrice | undefined>()
+  const [error, setError] = useState<ApiError | null>(null)
+  const query = country && countries.length ? `?${new URLSearchParams({ country })}` : ''
 
   useEffect(() => {
-    if (data !== undefined) { setPrice(data); return }
+    if (data !== undefined || !ready) return
     const controller = new AbortController()
-    setPrice(undefined)
-    void api<GamePrice>(`/games/${gameId}/prices`, { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setPrice(result)
-    }, () => {
-      if (!controller.signal.aborted) setPrice(null)
+    setFetchedPrice(undefined)
+    setError(null)
+    void api<GamePrice>(`/games/${gameId}/prices${query}`, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setFetchedPrice(result)
+    }, caught => {
+      if (!controller.signal.aborted) setError(toApiError(caught, ''))
     })
     return () => controller.abort()
-  }, [gameId, data])
+  }, [gameId, data, query, ready])
 
-  const amounts = price?.enabled && price.status === 'AVAILABLE' ? formatPrices(price) : null
+  const price = data ?? fetchedPrice
+  const amounts = price?.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
   const dealUrl = safeHttpsLink(price?.dealUrl) ? price?.dealUrl : null
-  const updatedAt = price?.fetchedAt && Number.isFinite(Date.parse(price.fetchedAt)) ? price.fetchedAt : null
+  const updatedAt = formatDateTime(price?.fetchedAt, true)
 
   return <section className="game-price-card" aria-labelledby={titleId}>
-    <div className="list-summary"><h2 id={titleId}>가격·할인 정보</h2>
-      {price?.enabled && <a className="text-button" href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer">가격 출처 IsThereAnyDeal ↗</a>}
+    <div className="list-summary"><h2 id={titleId}>{t('priceTitle')}</h2>
+      {price?.enabled && <a className="text-button" href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer">{t('priceSource')}</a>}
     </div>
     {price && amounts ? <>
       <div className="game-price-main">
-        {amounts.free ? <strong className="game-price-amount">무료 플레이</strong> : <>
-          <span className="game-price-label">현재 최저가</span><strong className="game-price-amount">{amounts.current}</strong>
-          {amounts.regular && (price.discountPercent ?? 0) > 0 && <span className="game-price-label">정가 <del>{amounts.regular}</del></span>}
-          {price.discountPercent !== null && price.discountPercent > 0 && <span className="badge">-{price.discountPercent}%</span>}
+        {amounts.free ? <strong className="game-price-amount">{t('priceFree')}</strong> : <>
+          <span className="game-price-label">{t('priceCurrent')}</span><strong className="game-price-amount">{amounts.current}</strong>
+          {amounts.regular && (price.discountPercent ?? 0) > 0 && <span className="game-price-label">{t('priceRegular')} <del>{amounts.regular}</del></span>}
+          {price.discountPercent !== null && price.discountPercent > 0 && <span className="badge">-{formatNumber(price.discountPercent)}%</span>}
         </>}
-        {dealUrl && <a className="filter-button game-price-link" href={dealUrl} target="_blank" rel="noopener noreferrer">상점에서 보기 ↗</a>}
+        {dealUrl && <a className="filter-button game-price-link" href={dealUrl} target="_blank" rel="noopener noreferrer">{t('priceShopLink')}</a>}
       </div>
       <dl className="game-price-meta">
-        {price.shopName && <div><dt>판매 상점</dt><dd>{price.shopName}</dd></div>}
+        {price.shopName && <div><dt>{t('priceShop')}</dt><dd>{price.shopName}</dd></div>}
         {typeof price.historicalLow === 'number' && Number.isFinite(price.historicalLow) && price.historicalLow >= 0
           && price.historicalLowCurrency && /^[A-Z]{3}$/.test(price.historicalLowCurrency)
-          && <div><dt>역대 최저가</dt><dd>{new Intl.NumberFormat('ko-KR', { style: 'currency', currency: price.historicalLowCurrency, maximumFractionDigits: 2 }).format(price.historicalLow)}</dd></div>}
-        <div><dt>기준 국가</dt><dd>{price.country}</dd></div>
-        <div><dt>통화</dt><dd>{price.currency}</dd></div>
-        {updatedAt && <div><dt>마지막 갱신</dt><dd><time dateTime={updatedAt}>{koreanDate(updatedAt)}</time> (한국 시간)</dd></div>}
+          && <div><dt>{t('priceHistoryLow')}</dt><dd>{formatCurrency(price.historicalLow, price.historicalLowCurrency)}</dd></div>}
+        <div><dt>{t('priceCountry')}</dt><dd>{price.country}</dd></div>
+        <div><dt>{t('priceCurrency')}</dt><dd>{price.currency}</dd></div>
+        {updatedAt && <div><dt>{t('priceUpdated')}</dt><dd><time dateTime={price.fetchedAt ?? undefined}>{updatedAt}</time></dd></div>}
       </dl>
-      {price.stale && <p className="notice">가격 갱신이 지연되어 마지막으로 확인한 가격을 표시합니다.</p>}
-    </> : <p className="game-price-message" aria-live="polite">{priceMessage(price)}</p>}
+      {price.stale && <p className="notice">{t('priceStaleNotice')}</p>}
+    </> : <p className="game-price-message" aria-live="polite">{error && !data ? showError(error, 'priceError') : priceMessage(price, t)}</p>}
   </section>
 }

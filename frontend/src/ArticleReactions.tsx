@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
 import { useAbortableAction } from './useAbortableAction'
+import { useLocale } from './i18n/LocaleContext'
 
 type Reactions = { likeCount: number; liked: boolean }
 
 export default function ArticleReactions({ articleId, token, onAuthFailure }: {
   articleId: number; token?: string; onAuthFailure: (failure: ApiError) => void
 }) {
+  const { t, formatNumber, showError } = useLocale()
   const [state, setState] = useState<Reactions | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ failure: ApiError; action: 'load' | 'save' } | null>(null)
   const [pending, setPending] = useState(false)
   const [revision, setRevision] = useState(0)
   const mutation = useAbortableAction()
@@ -18,14 +20,14 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
     mutation.cancel()
     setPending(false)
     setState(null)
-    setError('')
+    setError(null)
     api<Reactions>(`/articles/${articleId}/reactions`, { token, signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) setState(result)
     }).catch(caught => {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '뉴스 반응을 불러오지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (token && isAuthFailure(failure)) onAuthFailure(failure)
-      else setError(failure.message)
+      else setError({ failure, action: 'load' })
     })
     return () => { controller.abort(); mutation.cancel() }
   }, [articleId, token, revision, onAuthFailure, mutation.cancel])
@@ -35,7 +37,7 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
     const controller = mutation.start()
     if (!controller) return
     setPending(true)
-    setError('')
+    setError(null)
     try {
       const result = await api<Reactions>(`/articles/${articleId}/like`, {
         method: state.liked ? 'DELETE' : 'PUT', token, signal: controller.signal,
@@ -43,30 +45,30 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
       if (!controller.signal.aborted) setState(result)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '뉴스 반응을 저장하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
-      else setError(failure.message)
+      else setError({ failure, action: 'save' })
     } finally {
       mutation.finish(controller)
       if (!controller.signal.aborted) setPending(false)
     }
   }
 
-  return <section className="article-reactions" aria-label="뉴스 반응">
-    {!state && !error && <p className="field-help" role="status">좋아요를 불러오는 중입니다…</p>}
+  return <section className="article-reactions" aria-label={t('articleReactions')}>
+    {!state && !error && <p className="field-help" role="status">{t('articleLikesLoading')}</p>}
     {state && <div className="reaction-actions">
       {token ? <>
         <button className="filter-button" type="button" aria-pressed={state.liked} disabled={pending} onClick={() => void toggle()}>
-          좋아요 {state.likeCount.toLocaleString('ko-KR')}
+          {t('articleLikes', { count: formatNumber(state.likeCount) })}
         </button>
       </> : <>
-        <span className="reaction-count">좋아요 {state.likeCount.toLocaleString('ko-KR')}</span>
-        <a className="text-button" href="#/login">로그인 후 좋아요</a>
+        <span className="reaction-count">{t('articleLikes', { count: formatNumber(state.likeCount) })}</span>
+        <a className="text-button" href="#/login">{t('articleLikesLogin')}</a>
       </>}
     </div>}
     {error && <div>
-      <p className="error" role="alert">{error}</p>
-      <button className="text-button" type="button" disabled={pending} onClick={() => setRevision(value => value + 1)}>반응 새로고침</button>
+      <p className="error" role="alert">{showError(error.failure, error.action === 'load' ? 'articleReactionsLoadError' : 'articleReactionsSaveError')}</p>
+      <button className="text-button" type="button" disabled={pending} onClick={() => setRevision(value => value + 1)}>{t('articleReactionsReload')}</button>
     </div>}
   </section>
 }

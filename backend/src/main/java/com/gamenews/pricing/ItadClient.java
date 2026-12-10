@@ -45,6 +45,15 @@ public class ItadClient implements ItadGateway {
 
     @Override
     public Map<Long, String> lookupSteamIds(List<Long> appIds) {
+        return lookupSteamIds(appIds, properties.getTimeoutMs(), properties.getMaxRetries());
+    }
+
+    @Override
+    public Map<Long, String> lookupSteamIds(List<Long> appIds, int timeoutMs) {
+        return lookupSteamIds(appIds, Math.min(timeoutMs, properties.getTimeoutMs()), 0);
+    }
+
+    private Map<Long, String> lookupSteamIds(List<Long> appIds, int timeoutMs, int maxRetries) {
         if (appIds == null || appIds.stream().anyMatch(id -> id == null || id < 1 || id > 4294967295L)) {
             throw new ItadException("Steam 게임 번호가 올바르지 않습니다.");
         }
@@ -52,7 +61,7 @@ public class ItadClient implements ItadGateway {
         Map<Long, String> result = new LinkedHashMap<>();
         for (int start = 0; start < uniqueIds.size(); start += MAX_BATCH_SIZE) {
             var batch = uniqueIds.subList(start, Math.min(uniqueIds.size(), start + MAX_BATCH_SIZE));
-            var response = request(STEAM_LOOKUP, batch.stream().map(appId -> "app/" + appId).toList());
+            var response = request(STEAM_LOOKUP, batch.stream().map(appId -> "app/" + appId).toList(), timeoutMs, maxRetries);
             if (!response.isObject()) throw new ItadException("ITAD 게임 매핑 응답 형식이 올바르지 않습니다.");
             for (Long appId : batch) {
                 var value = response.path("app/" + appId);
@@ -67,6 +76,15 @@ public class ItadClient implements ItadGateway {
 
     @Override
     public Map<String, PriceResult> overview(List<String> itadIds, String country) {
+        return overview(itadIds, country, properties.getTimeoutMs(), properties.getMaxRetries());
+    }
+
+    @Override
+    public Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs) {
+        return overview(itadIds, country, Math.min(timeoutMs, properties.getTimeoutMs()), 0);
+    }
+
+    private Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs, int maxRetries) {
         if (itadIds == null) throw new ItadException("ITAD 게임 식별자가 올바르지 않습니다.");
         var uniqueIds = itadIds.stream().map(ItadGateway::normalizeId).distinct().toList();
         if (uniqueIds.contains(null)) {
@@ -79,7 +97,7 @@ public class ItadClient implements ItadGateway {
         String path = "games/overview/v2?country=" + country + "&vouchers=true";
         for (int start = 0; start < uniqueIds.size(); start += MAX_BATCH_SIZE) {
             var batch = uniqueIds.subList(start, Math.min(uniqueIds.size(), start + MAX_BATCH_SIZE));
-            readPrices(request(path, batch), Set.copyOf(batch), result);
+            readPrices(request(path, batch, timeoutMs, maxRetries), Set.copyOf(batch), result);
         }
         return Map.copyOf(result);
     }
@@ -131,14 +149,14 @@ public class ItadClient implements ItadGateway {
             historicalLow, historicalCurrency);
     }
 
-    private JsonNode request(String path, List<String> payload) {
+    private JsonNode request(String path, List<String> payload, int timeoutMs, int maxRetries) {
         if (!properties.isAvailable()) throw new ItadException("ITAD 동기화가 비활성화되었거나 인증 설정이 없습니다.");
         HttpResponse<byte[]> response;
         try {
-            var request = HttpRequest.newBuilder(API_ROOT.resolve(path)).timeout(Duration.ofMillis(properties.getTimeoutMs()))
+            var request = HttpRequest.newBuilder(API_ROOT.resolve(path)).timeout(Duration.ofMillis(timeoutMs))
                 .header("ITAD-API-Key", properties.getApiKey()).header("Accept", "application/json")
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
-            response = http.send(request, () -> () -> {}, properties.getMaxRetries(), MAX_BODY_BYTES);
+            response = http.send(request, () -> () -> {}, maxRetries, MAX_BODY_BYTES);
         } catch (ExternalHttpSupport.FetchException error) {
             throw new ItadException(error.getMessage());
         } catch (IOException | IllegalArgumentException error) {

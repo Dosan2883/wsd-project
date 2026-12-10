@@ -11,6 +11,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,12 +29,17 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,11 +77,12 @@ class ItadPriceIntegrationTest {
         admin = login("price-admin@example.com", UserAccount.Role.ADMIN);
     }
 
-    @Test void 공개조회는캐시만읽고국가별가격과미판매및미연동을구분한다() throws Exception {
+    @Test void 목록은캐시만읽고단건조회는국가별가격과미판매및미연동을구분한다() throws Exception {
         long free = game("무료 게임", 200L);
         long empty = game("판매가 없는 게임", 300L);
         long unmapped = game("연동되지 않은 게임", 400L);
-        mvc.perform(get(prices(paid))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UNMAPPED"));
+        mvc.perform(get("/api/games/catalog")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].price.status").value("UNMAPPED"));
         verifyNoInteractions(gateway);
 
         when(gateway.lookupSteamIds(List.of(100L, 200L, 300L, 400L))).thenAnswer(call -> {
@@ -96,7 +106,7 @@ class ItadPriceIntegrationTest {
             .andExpect(jsonPath("$.discountPercent").value(34)).andExpect(jsonPath("$.shopName").value("Steam"))
             .andExpect(jsonPath("$.dealUrl").value(DEAL)).andExpect(jsonPath("$.fetchedAt").isNotEmpty());
         mvc.perform(get(prices(paid)).param("country", "US")).andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("UNMAPPED")).andExpect(jsonPath("$.currentPrice").doesNotExist());
+            .andExpect(jsonPath("$.status").value("NO_LISTING")).andExpect(jsonPath("$.currentPrice").doesNotExist());
         mvc.perform(get(prices(empty))).andExpect(jsonPath("$.status").value("NO_LISTING"))
             .andExpect(jsonPath("$.currentPrice").doesNotExist());
         mvc.perform(get(prices(unmapped))).andExpect(jsonPath("$.status").value("UNMAPPED"));
@@ -108,6 +118,7 @@ class ItadPriceIntegrationTest {
         when(gateway.lookupSteamIds(List.of(100L))).thenReturn(Map.of(100L, PAID_ID));
         when(gateway.overview(List.of(PAID_ID), "KR")).thenReturn(Map.of(PAID_ID, paidQuote()))
             .thenThrow(new ItadException("테스트 응답 지연"));
+        when(gateway.overview(eq(List.of(PAID_ID)), eq("KR"), anyInt())).thenThrow(new ItadException("테스트 요청 실패"));
         var sync = "/api/admin/games/" + paid + "/sync-price";
         mvc.perform(as(post(sync), admin)).andExpect(status().isOk()).andExpect(jsonPath("$.available").value(1));
 
@@ -125,6 +136,65 @@ class ItadPriceIntegrationTest {
             .andExpect(jsonPath("$.currentPrice").doesNotExist()).andExpect(jsonPath("$.dealUrl").doesNotExist());
         mvc.perform(get("/api/games/" + paid)).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("유료 게임"));
         mvc.perform(get("/api/articles")).andExpect(status().isOk());
+        verify(gateway, times(1)).overview(eq(List.of(PAID_ID)), eq("KR"), anyInt());
+    }
+
+    @Test void 공개국가목록은서버에서허용한국가와통화만반환한다() throws Exception {
+        mvc.perform(get("/api/prices/countries")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.defaultCountry").value("KR"))
+            .andExpect(jsonPath("$.countries[*].code").value(List.of("KR", "US", "JP", "GB", "DE", "CA", "AU")))
+            .andExpect(jsonPath("$.countries[*].currency").value(List.of("KRW", "USD", "JPY", "GBP", "EUR", "CAD", "AUD")));
+        var allowed = properties.getAllowedCountries();
+        properties.setAllowedCountries(List.of(" jp ", "ca", "ZZ", "JP"));
+        properties.setDefaultCountry("ca");
+        try {
+            mvc.perform(get("/api/prices/countries")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultCountry").value("CA"))
+                .andExpect(jsonPath("$.countries[*].code").value(List.of("JP", "CA")));
+            mvc.perform(get(prices(paid)).param("country", "KR")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("UNSUPPORTED_PRICE_COUNTRY"));
+            mvc.perform(as(put("/api/games/" + paid + "/bookmark"), admin)).andExpect(status().isOk());
+            mvc.perform(as(get("/api/me/bookmarks"), admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].price.country").value("CA"));
+        } finally {
+            properties.setAllowedCountries(allowed);
+            properties.setDefaultCountry("KR");
+        }
+        verifyNoInteractions(gateway);
+    }
+
+    @Test void 상세와가격요청은한번만갱신하며이후동일국가캐시를사용한다() throws Exception {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(gateway.lookupSteamIds(eq(List.of(100L)), anyInt())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return Map.of(100L, PAID_ID);
+        });
+        when(gateway.overview(eq(List.of(PAID_ID)), eq("KR"), anyInt())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(call.<Integer>getArgument(2)).isBetween(1, 5000);
+            started.countDown();
+            assertThat(release.await(4, TimeUnit.SECONDS)).isTrue();
+            return Map.of(PAID_ID, paidQuote());
+        });
+        try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = requests.submit(() -> mvc.perform(get("/api/games/" + paid).param("country", " kr "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price.currentPrice").value(39800)));
+            var second = requests.submit(() -> mvc.perform(get(prices(paid))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentPrice").value(39800)));
+            try {
+                assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> second.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            } finally {
+                release.countDown();
+            }
+            first.get(6, TimeUnit.SECONDS);
+            second.get(6, TimeUnit.SECONDS);
+        }
+        mvc.perform(get(prices(paid))).andExpect(status().isOk()).andExpect(jsonPath("$.country").value("KR"))
+            .andExpect(jsonPath("$.currentPrice").value(39800));
+        verify(gateway, times(1)).lookupSteamIds(eq(List.of(100L)), anyInt());
+        verify(gateway, times(1)).overview(eq(List.of(PAID_ID)), eq("KR"), anyInt());
     }
 
     @Test void 비활성설정과권한및실행권을외부호출전에검사한다() throws Exception {
@@ -148,6 +218,7 @@ class ItadPriceIntegrationTest {
             mvc.perform(as(post(ALL_SYNC), admin)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("ITAD_DISABLED"));
             mvc.perform(get(prices(paid))).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+            mvc.perform(get("/api/prices/countries")).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
             mvc.perform(get("/api/articles")).andExpect(status().isOk());
         } finally {
             properties.setApiKey(testKey);

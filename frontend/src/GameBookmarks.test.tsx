@@ -142,9 +142,10 @@ describe('게임 즐겨찾기 화면', () => {
 
   it('비회원 관심 게임 주소는 로그인 안내를 표시하고 전체 뉴스를 대신 노출하지 않는다', async () => {
     window.history.replaceState(null, '', '/#/articles?onlyBookmarkedGames=true')
+    vi.mocked(fetch).mockResolvedValue(reply([{ id: game.id, name: game.name, steamAppId: game.steamAppId }]))
     render(<ArticleBrowser onSessionExpired={authFailure} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('관심 게임 뉴스를 보려면 로그인해 주세요.')
-    expect(fetch).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('/api/articles'), expect.anything())
     expect(authFailure).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: '로그인' })).toHaveAttribute('href', '#/login')
   })

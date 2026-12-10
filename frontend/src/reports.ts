@@ -1,20 +1,21 @@
 import type { PageResponse } from './api'
 
 export const reasonLabels = {
-  WRONG_GAME: '게임 분류 오류',
-  INAPPROPRIATE: '부적절한 내용',
-  SPAM: '광고·스팸',
-  OTHER: '기타',
-}
-export const statusLabels = { OPEN: '접수', RESOLVED: '처리 완료', DISMISSED: '기각' }
+  WRONG_GAME: 'reasonWrongGame',
+  INAPPROPRIATE: 'reasonInappropriate',
+  SPAM: 'reasonSpam',
+  OTHER: 'reasonOther',
+} as const
+export const statusLabels = { OPEN: 'adminReportOpen', RESOLVED: 'adminReportResolved', DISMISSED: 'adminReportDismissed' } as const
 export const actionLabels = {
-  HIDE_ARTICLE: '뉴스 숨김', RECLASSIFY_ARTICLE: '게임 분류 정정', HIDE_COMMENT: '댓글 숨김', SUSPEND_USER: '사용자 정지', DISMISS: '기각',
-  RESTORE_ARTICLE: '뉴스 복구', RESTORE_COMMENT: '댓글 복구', RESTORE_USER: '사용자 정지 해제',
-}
-export const targetLabels = { ARTICLE: '뉴스', COMMENT: '댓글', USER: '사용자' }
+  HIDE_ARTICLE: 'adminHideArticle', RECLASSIFY_ARTICLE: 'adminReclassifyArticle', HIDE_COMMENT: 'adminHideComment',
+  SUSPEND_USER: 'adminSuspendUser', DISMISS: 'adminDismissReport', RESTORE_ARTICLE: 'adminRestoreArticle',
+  RESTORE_COMMENT: 'adminRestoreComment', RESTORE_USER: 'adminRestoreUser',
+} as const
+export const targetLabels = { ARTICLE: 'adminTargetArticle', COMMENT: 'adminTargetComment', USER: 'adminTargetUser' } as const
 export type TargetType = keyof typeof targetLabels
-export const commentStatuses = { ACTIVE: '공개', DELETED: '삭제', HIDDEN: '숨김' }
-export const userStatuses = { ACTIVE: '활성', SUSPENDED: '정지' }
+export const commentStatuses = { ACTIVE: 'adminPublic', DELETED: 'adminDeleted', HIDDEN: 'adminHidden' } as const
+export const userStatuses = { ACTIVE: 'accountActive', SUSPENDED: 'accountSuspended' } as const
 
 export type ReportReason = keyof typeof reasonLabels
 export type ReportStatus = keyof typeof statusLabels

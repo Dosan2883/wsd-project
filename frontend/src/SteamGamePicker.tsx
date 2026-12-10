@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, toApiError } from './api'
+import { api, ApiError, toApiError } from './api'
+import { useLocale } from './i18n/LocaleContext'
 
 export type SteamGame = { steamAppId: number; name: string }
 type StorePage = { items: SteamGame[]; page: number; totalElements: number; hasNext: boolean }
@@ -9,26 +10,27 @@ export default function SteamGamePicker({ onSelect, onClose }: {
   onSelect: (game: SteamGame) => void
   onClose: () => void
 }) {
+  const { locale, t, formatNumber, showError } = useLocale()
   const [input, setInput] = useState('')
   const [search, setSearch] = useState({ q: '', page: 0 })
   const [result, setResult] = useState<StorePage | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ApiError | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    const params = new URLSearchParams({ q: search.q, page: String(search.page) })
+    const params = new URLSearchParams({ q: search.q, page: String(search.page), language: locale })
     api<StorePage>(`/games/steam?${params}`, { signal: controller.signal }).then(page => {
       if (!controller.signal.aborted) setResult(page)
     }).catch((caught: unknown) => {
       if (controller.signal.aborted) return
-      setError(toApiError(caught, 'Steam 게임 목록을 불러오지 못했습니다.').message)
+      setError(toApiError(caught, ''))
     })
     return () => controller.abort()
-  }, [search])
+  }, [search, locale])
 
   function load(q: string, page: number) {
     setResult(null)
-    setError('')
+    setError(null)
     setSearch({ q, page })
   }
 
@@ -39,29 +41,29 @@ export default function SteamGamePicker({ onSelect, onClose }: {
 
   return <section className="steam-picker" id="steam-picker" aria-labelledby="steam-picker-title">
     <div className="steam-picker-heading">
-      <h2 id="steam-picker-title">Steam 게임 찾기</h2>
-      <button type="button" className="text-button" onClick={onClose}>닫기</button>
+      <h2 id="steam-picker-title">{t('steamPickerHeading')}</h2>
+      <button type="button" className="text-button" onClick={onClose}>{t('steamPickerClose')}</button>
     </div>
-    <form onSubmit={submit} role="search" aria-label="Steam 게임 검색">
-      <label htmlFor="steam-game-name">게임 이름</label>
+    <form onSubmit={submit} role="search" aria-label={t('steamPickerSearchLabel')}>
+      <label htmlFor="steam-game-name">{t('steamPickerGameName')}</label>
       <div className="steam-picker-search">
         <input id="steam-game-name" type="search" value={input} maxLength={100} onChange={event => setInput(event.target.value)} />
-        <button type="submit" className="filter-button">게임 검색</button>
+        <button type="submit" className="filter-button">{t('steamPickerSearch')}</button>
       </div>
     </form>
     {error ? <div className="steam-picker-status">
-      <p className="error" role="alert">{error}</p>
-      <button type="button" className="filter-button" onClick={() => load(search.q, search.page)}>게임 목록 다시 시도</button>
-    </div> : !result ? <p className="steam-picker-status" role="status">Steam 게임을 불러오는 중입니다…</p> : <>
-      {result.items.length > 0 ? <ul className="steam-picker-results" aria-label="Steam 게임 목록">
+      <p className="error" role="alert">{showError(error, 'steamPickerLoadError')}</p>
+      <button type="button" className="filter-button" onClick={() => load(search.q, search.page)}>{t('steamPickerRetry')}</button>
+    </div> : !result ? <p className="steam-picker-status" role="status">{t('steamPickerLoading')}</p> : <>
+      {result.items.length > 0 ? <ul className="steam-picker-results" aria-label={t('steamPickerResults')}>
         {result.items.map(game => <li key={game.steamAppId}>
           <button type="button" onClick={() => onSelect(game)}>{game.name}</button>
         </li>)}
-      </ul> : <p className="steam-picker-status" role="status">이 페이지에 표시할 게임이 없습니다.</p>}
-      {(result.page > 0 || result.hasNext) && <nav className="pagination steam-picker-pagination" aria-label="Steam 게임 목록 페이지">
-        <button type="button" className="filter-button" disabled={result.page === 0} onClick={() => load(search.q, result.page - 1)}>이전 게임</button>
-        <span aria-current="page">{result.page + 1} 페이지</span>
-        <button type="button" className="filter-button" disabled={!result.hasNext} onClick={() => load(search.q, result.page + 1)}>다음 게임</button>
+      </ul> : <p className="steam-picker-status" role="status">{t('steamPickerEmpty')}</p>}
+      {(result.page > 0 || result.hasNext) && <nav className="pagination steam-picker-pagination" aria-label={t('steamPickerPagination')}>
+        <button type="button" className="filter-button" disabled={result.page === 0} onClick={() => load(search.q, result.page - 1)}>{t('steamPickerPrevious')}</button>
+        <span aria-current="page">{t('paginationPage', { page: formatNumber(result.page + 1) })}</span>
+        <button type="button" className="filter-button" disabled={!result.hasNext} onClick={() => load(search.q, result.page + 1)}>{t('steamPickerNext')}</button>
       </nav>}
     </>}
   </section>

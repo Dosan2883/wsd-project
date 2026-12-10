@@ -76,7 +76,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/signup", "/api/auth/login", "/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/articles", "/api/articles/{id}", "/api/articles/{id}/comments",
                     "/api/articles/{id}/reactions", "/api/games", "/api/games/steam", "/api/games/catalog", "/api/games/{id}",
-                    "/api/games/{id}/prices", "/api/system/sync-status").permitAll()
+                    "/api/games/{id}/prices", "/api/prices/countries", "/api/system/sync-status").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(entryPoint)

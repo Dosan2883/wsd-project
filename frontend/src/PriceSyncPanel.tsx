@@ -1,20 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
-import { koreanDate } from './articles'
 import { useAbortableAction } from './useAbortableAction'
+import { useLocale } from './i18n/LocaleContext'
+import { countryLabel, useRegion } from './RegionContext'
 
 type PriceSyncSummary = { total: number; available: number; noListing: number; unmapped: number; failed: number }
 
 export default function PriceSyncPanel({ token, onAuthFailure }: { token: string; onAuthFailure: (failure: ApiError) => void }) {
+  const { t, formatDateTime, formatNumber, showError } = useLocale()
+  const { country, countries, ready } = useRegion()
+  const countryId = useId()
+  const [selectedCountry, setSelectedCountry] = useState<string | null>(null)
+  const syncCountry = selectedCountry && countries.some(option => option.code === selectedCountry) ? selectedCountry : countries.length ? country : null
   const [pending, setPending] = useState(false)
-  const [completed, setCompleted] = useState<{ summary: PriceSyncSummary; finishedAt: string } | null>(null)
-  const [error, setError] = useState('')
+  const [completed, setCompleted] = useState<{ summary: PriceSyncSummary; finishedAt: string; country: string | null } | null>(null)
+  const [error, setError] = useState<ApiError | null>(null)
   const request = useAbortableAction()
 
   useEffect(() => {
     setPending(false)
     setCompleted(null)
-    setError('')
+    setError(null)
     return request.cancel
   }, [token, request.cancel])
 
@@ -22,15 +28,16 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
     const controller = request.start()
     if (!controller) return
     setPending(true)
-    setError('')
+    setError(null)
     try {
-      const summary = await api<PriceSyncSummary>('/admin/prices/sync', { method: 'POST', token, signal: controller.signal })
-      if (!controller.signal.aborted) setCompleted({ summary, finishedAt: new Date().toISOString() })
+      const query = syncCountry ? `?${new URLSearchParams({ country: syncCountry })}` : ''
+      const summary = await api<PriceSyncSummary>(`/admin/prices/sync${query}`, { method: 'POST', token, signal: controller.signal })
+      if (!controller.signal.aborted) setCompleted({ summary, finishedAt: new Date().toISOString(), country: syncCountry })
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '가격 정보를 동기화하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
-      else setError(failure.message)
+      else setError(failure)
     } finally {
       request.finish(controller)
       if (!controller.signal.aborted) setPending(false)
@@ -38,13 +45,23 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
   }
 
   return <section className="price-sync-section" aria-labelledby="price-sync-title">
-    <div className="ingestion-controls"><h2 id="price-sync-title">가격·할인 정보 동기화(ITAD)</h2>
-      <button className="primary-button ingestion-start" disabled={pending} onClick={() => { void sync() }}>{pending ? '가격 정보 동기화 중…' : '전체 가격 정보 동기화'}</button>
+    <div className="ingestion-controls"><h2 id="price-sync-title">{t('priceSyncTitle')}</h2>
+      {syncCountry && <label className="preference-label" htmlFor={countryId}>{t('priceSyncCountry')}
+        <select id={countryId} value={syncCountry} disabled={pending} onChange={event => setSelectedCountry(event.target.value)}>
+          {countries.map(option => <option key={option.code} value={option.code}>{countryLabel(option.code, t)} · {option.currency}</option>)}
+        </select>
+      </label>}
+      <button className="primary-button ingestion-start" disabled={pending || !ready} onClick={() => { void sync() }}>{t(pending ? 'priceSyncPending' : 'priceSyncStart')}</button>
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
+    {error && <p className="error" role="alert">{showError(error, 'priceSyncError')}</p>}
     {completed && <div className="notice" role="status">
-      <p>전체 {completed.summary.total} · 가격 확인 {completed.summary.available} · 판매 정보 없음 {completed.summary.noListing} · 미연결 {completed.summary.unmapped} · 실패 {completed.summary.failed}</p>
-      <p>최근 수동 실행 완료 <time dateTime={completed.finishedAt}>{koreanDate(completed.finishedAt)}</time> (한국 시간)</p>
+      {completed.country && <p>{countryLabel(completed.country, t)}</p>}
+      <p>{t('priceSyncResult', {
+        total: formatNumber(completed.summary.total), available: formatNumber(completed.summary.available),
+        noListing: formatNumber(completed.summary.noListing), unmapped: formatNumber(completed.summary.unmapped),
+        failed: formatNumber(completed.summary.failed),
+      })}</p>
+      <p>{t('priceSyncFinished')} <time dateTime={completed.finishedAt}>{formatDateTime(completed.finishedAt, true)}</time></p>
     </div>}
   </section>
 }

@@ -1,30 +1,33 @@
 import type { Session } from './api'
+import { useLocale } from './i18n/LocaleContext'
 
-export default function AccountPanel({ session, pending, notice, adminMessage, onRefresh, onCheckAdmin }: {
-  session: Session; pending: boolean; notice: string; adminMessage: string
+export default function AccountPanel({ session, pending, notice, adminMessage, error, onRefresh, onCheckAdmin }: {
+  session: Session; pending: boolean; notice: string; adminMessage: string; error?: string
   onRefresh: () => void; onCheckAdmin: () => void
 }) {
+  const { t, formatDate } = useLocale()
   return <section className="panel" aria-labelledby="panel-title">
-    <div className="step-label">ACCOUNT / PROFILE</div>
-    <h2 id="panel-title">내 계정</h2>
-    <p className="subtitle">현재 계정의 인증 정보를 확인할 수 있어요.</p>
+    <div className="step-label">{t('accountProfileLabel')}</div>
+    <h2 id="panel-title">{t('accountTitle')}</h2>
+    <p className="subtitle">{t('accountSubtitle')}</p>
     {notice && <p className="notice" role="status">{notice}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
     <dl className="profile">
-      <div><dt>이메일</dt><dd>{session.user.email}</dd></div>
-      <div><dt>권한</dt><dd><span className="badge">{session.user.role === 'ADMIN' ? '관리자' : '일반 회원'}</span></dd></div>
-      <div><dt>계정 상태</dt><dd>{session.user.status === 'ACTIVE' ? '활성' : '정지'}</dd></div>
-      <div><dt>가입일</dt><dd>{new Date(session.user.createdAt).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</dd></div>
+      <div><dt>{t('accountEmail')}</dt><dd>{session.user.email}</dd></div>
+      <div><dt>{t('accountRole')}</dt><dd><span className="badge">{t(session.user.role === 'ADMIN' ? 'accountAdmin' : 'accountMember')}</span></dd></div>
+      <div><dt>{t('accountStatus')}</dt><dd>{t(session.user.status === 'ACTIVE' ? 'accountActive' : 'accountSuspended')}</dd></div>
+      <div><dt>{t('accountJoined')}</dt><dd><time dateTime={session.user.createdAt}>{formatDate(session.user.createdAt)}</time></dd></div>
     </dl>
     <button className="primary-button" disabled={pending} onClick={onRefresh}>
-      {pending ? '확인 중…' : '내 정보 새로 확인'}<span aria-hidden="true">↻</span>
+      {t(pending ? 'accountChecking' : 'accountRefresh')}<span aria-hidden="true">↻</span>
     </button>
     {session.user.role === 'ADMIN' && <>
-      <p className="field-help">서버에서 현재 관리자 권한을 검사합니다.</p>
+      <p className="field-help">{t('accountAdminHelp')}</p>
       <button className="primary-button" disabled={pending} onClick={onCheckAdmin}>
-        {pending ? '확인 중…' : '관리자 권한 확인'}<span aria-hidden="true">↗</span>
+        {t(pending ? 'accountChecking' : 'accountAdminCheck')}<span aria-hidden="true">↗</span>
       </button>
       {adminMessage && <p className="notice" role="status">{adminMessage}</p>}
     </>}
-    <div className="session-note"><span aria-hidden="true">◈</span><p>로그인은 현재 탭에서 유지되며, 새로고침 시 서버에서 다시 확인합니다.<br />인증이 만료되면 다시 로그인해 주세요.</p></div>
+    <div className="session-note"><span aria-hidden="true">◈</span><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
   </section>
 }

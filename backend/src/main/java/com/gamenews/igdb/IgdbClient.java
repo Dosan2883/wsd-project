@@ -165,7 +165,8 @@ public class IgdbClient implements IgdbGateway {
             }
         }
         return new Metadata(id, text(game.path("summary"), 100000), release, image,
-            names(game.path("genres")), names(game.path("platforms")), officialWebsite(game.path("websites")), List.copyOf(companies.values()));
+            names(game.path("genres")), names(game.path("platforms")), officialWebsite(game.path("websites")),
+            List.copyOf(companies.values()), text(game.path("name"), 150));
     }
 
     private List<String> names(JsonNode values) {

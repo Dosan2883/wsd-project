@@ -1,0 +1,1 @@
+ALTER TABLE games ADD COLUMN english_name VARCHAR(150);

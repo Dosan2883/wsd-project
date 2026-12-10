@@ -1,5 +1,6 @@
 import { createElement, Fragment, useId, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { useLocale } from './i18n/LocaleContext'
 import { parseSteamBbcode, parseYoutubeId, safeHttpsOrHttpLink, trustedSteamMedia } from './steamBbcode'
 import type { BbNode, ImageNode } from './steamBbcode'
 
@@ -53,14 +54,16 @@ function plainText(nodes: BbNode[]): string {
 }
 
 function BbImage({ image, label }: { image: ImageNode; label?: string }) {
+  const { t } = useLocale()
   const [failed, setFailed] = useState(false)
   const src = trustedSteamMedia(image.src)
   if (!src || failed) return null
-  return <figure className="bb-figure"><img src={src} alt={image.alt || label || '공지 본문 이미지'} loading="lazy"
+  return <figure className="bb-figure"><img src={src} alt={image.alt || label || t('bbArticleImage')} loading="lazy"
     decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /></figure>
 }
 
 function BbCarousel({ images }: { images: ImageNode[] }) {
+  const { t, formatNumber } = useLocale()
   const [index, setIndex] = useState(0)
   const valid = images.filter(image => trustedSteamMedia(image.src))
   if (!valid.length) return null
@@ -68,65 +71,80 @@ function BbCarousel({ images }: { images: ImageNode[] }) {
   const active = Math.min(index, valid.length - 1)
   const previous = () => setIndex((active + valid.length - 1) % valid.length)
   const next = () => setIndex((active + 1) % valid.length)
-  return <section className="bb-carousel" aria-label="공지 이미지 모음" aria-roledescription="이미지 슬라이드" tabIndex={0}
+  return <section className="bb-carousel" aria-label={t('bbArticleImages')} aria-roledescription={t('bbImageCarousel')} tabIndex={0}
     onKeyDown={event => {
       if (event.key === 'ArrowLeft') { event.preventDefault(); previous() }
       if (event.key === 'ArrowRight') { event.preventDefault(); next() }
     }}>
-    <BbImage key={valid[active].src} image={valid[active]} label={`${active + 1}번째 공지 이미지`} />
+    <BbImage key={valid[active].src} image={valid[active]} label={t('bbImageNumber', { number: formatNumber(active + 1) })} />
     <div className="bb-carousel-controls">
-      <button className="filter-button" type="button" onClick={previous} aria-label="이전 이미지">← 이전</button>
-      <span className="bb-carousel-count" aria-live="polite">{active + 1} / {valid.length}</span>
-      <button className="filter-button" type="button" onClick={next} aria-label="다음 이미지">다음 →</button>
+      <button className="filter-button" type="button" onClick={previous} aria-label={t('bbPreviousImage')}>← {t('paginationPrevious')}</button>
+      <span className="bb-carousel-count" aria-live="polite">{formatNumber(active + 1)} / {formatNumber(valid.length)}</span>
+      <button className="filter-button" type="button" onClick={next} aria-label={t('bbNextImage')}>{t('paginationNext')} →</button>
     </div>
-    <div className="bb-carousel-indicators" aria-label="이미지 선택">{valid.map((image, position) =>
-      <button key={`${image.src}:${position}`} type="button" aria-label={`${position + 1}번째 이미지 보기`}
+    <div className="bb-carousel-indicators" aria-label={t('bbSelectImage')}>{valid.map((image, position) =>
+      <button key={`${image.src}:${position}`} type="button" aria-label={t('bbViewImage', { number: formatNumber(position + 1) })}
         aria-pressed={position === active} onClick={() => setIndex(position)}><span aria-hidden="true">●</span></button>)}</div>
   </section>
 }
 
 function BbSpoiler({ children }: { children: ReactNode }) {
+  const { t } = useLocale()
   const [revealed, setRevealed] = useState(false)
   const contentId = useId()
   return <div className="bb-spoiler">
     <button className="filter-button" type="button" aria-expanded={revealed} aria-controls={contentId}
-      onClick={() => setRevealed(value => !value)}>{revealed ? '스포일러 숨기기' : '스포일러 보기'}</button>
+      onClick={() => setRevealed(value => !value)}>{t(revealed ? 'bbHideSpoiler' : 'bbShowSpoiler')}</button>
     <div id={contentId}>{revealed ? <div className="bb-spoiler-content">{children}</div>
-      : <span className="bb-spoiler-mask" aria-hidden="true">스포일러 내용이 숨겨져 있습니다</span>}</div>
+      : <span className="bb-spoiler-mask" aria-hidden="true">{t('bbSpoilerHidden')}</span>}</div>
   </div>
 }
 
 function BbVideo({ mp4, webm, poster }: { mp4?: string; webm?: string; poster?: string }) {
+  const { t } = useLocale()
   const [failed, setFailed] = useState(false)
   const safeMp4 = trustedSteamMedia(mp4)
   const safeWebm = trustedSteamMedia(webm)
   const safePoster = trustedSteamMedia(poster)
   if (!safeMp4 && !safeWebm) return null
-  const original = <a href={(safeMp4 || safeWebm)!} target="_blank" rel="noopener noreferrer">동영상 원본 보기 ↗</a>
-  return <figure className="bb-video">{failed ? <p>동영상을 불러오지 못했습니다. {original}</p>
-    : <video controls playsInline preload="metadata" poster={safePoster || undefined} aria-label="Steam 공지 동영상"
+  const original = <a href={(safeMp4 || safeWebm)!} target="_blank" rel="noopener noreferrer">{t('bbViewVideoOriginal')}</a>
+  return <figure className="bb-video">{failed ? <p>{t('bbVideoLoadError')} {original}</p>
+    : <video controls playsInline preload="metadata" poster={safePoster || undefined} aria-label={t('bbSteamVideo')}
       onError={() => setFailed(true)}>
       {safeWebm && <source src={safeWebm} type="video/webm" />}
       {safeMp4 && <source src={safeMp4} type="video/mp4" />}
-      브라우저에서 동영상을 재생할 수 없습니다. {original}
+      {t('bbUnsupportedVideo')} {original}
     </video>}</figure>
 }
 
 function BbYoutubePreview({ videoId }: { videoId: string }) {
+  const { t } = useLocale()
   const [loaded, setLoaded] = useState(false)
   const id = parseYoutubeId(videoId)
   if (!id) return null
-  return <section className="bb-youtube" aria-label="YouTube 동영상">
-    {loaded ? <iframe title="Steam 공지 YouTube 동영상" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
+  return <section className="bb-youtube" aria-label={t('bbYoutubeVideo')}>
+    {loaded ? <iframe title={t('bbSteamYoutubeVideo')} src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
       referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation"
       allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
-      : <button className="bb-youtube-play" type="button" aria-label="YouTube 동영상 재생" onClick={() => setLoaded(true)}>
+      : <button className="bb-youtube-play" type="button" aria-label={t('bbYoutubePlay')} onClick={() => setLoaded(true)}>
         <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={event => { event.currentTarget.hidden = true }} />
-        <span className="bb-youtube-play-symbol" aria-hidden="true">▶</span><span className="bb-youtube-play-label">동영상 불러오기</span>
+        <span className="bb-youtube-play-symbol" aria-hidden="true">▶</span><span className="bb-youtube-play-label">{t('bbLoadVideo')}</span>
       </button>}
-    <a className="bb-youtube-external" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer">YouTube에서 보기 ↗</a>
+    <a className="bb-youtube-external" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer">{t('bbViewOnYoutube')}</a>
   </section>
+}
+
+function BbExpand({ title, children }: { title?: string; children: ReactNode }) {
+  const { t } = useLocale()
+  return <details className="bb-expand"><summary>{title || t('bbExpand')}</summary><div>{children}</div></details>
+}
+
+function BbTable({ children }: { children: ReactNode }) {
+  const { t } = useLocale()
+  return <div className="bb-table-scroll" role="region" aria-label={t('bbScrollableTable')} tabIndex={0}>
+    <table aria-label={t('bbArticleTable')}><tbody>{children}</tbody></table>
+  </div>
 }
 
 function renderNode(node: BbNode, path: string, inLink: boolean): ReactNode {
@@ -145,13 +163,11 @@ function renderNode(node: BbNode, path: string, inLink: boolean): ReactNode {
       : <ul>{node.items.map((item, index) => <li key={index}>{renderNodes(item, `${path}.li${index}`, inLink)}</li>)}</ul>
     case 'quote': return <blockquote>{node.author && <cite>{node.author}</cite>}{renderNodes(node.children, path, inLink)}</blockquote>
     case 'spoiler': return <BbSpoiler>{renderNodes(node.children, path, inLink)}</BbSpoiler>
-    case 'expand': return <details className="bb-expand"><summary>{node.title || '자세히 보기'}</summary><div>{renderNodes(node.children, path, inLink)}</div></details>
+    case 'expand': return <BbExpand title={node.title}>{renderNodes(node.children, path, inLink)}</BbExpand>
     case 'callout': return <aside className="bb-callout">{renderNodes(node.children, path, inLink)}</aside>
-    case 'table': return <div className="bb-table-scroll" role="region" aria-label="공지 표 가로 스크롤" tabIndex={0}>
-      <table aria-label="공지 표"><tbody>{node.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.cells.map((cell, cellIndex) =>
+    case 'table': return <BbTable>{node.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.cells.map((cell, cellIndex) =>
         row.header ? <th key={cellIndex} scope="col">{renderNodes(cell, `${path}.r${rowIndex}.c${cellIndex}`, inLink)}</th>
-          : <td key={cellIndex}>{renderNodes(cell, `${path}.r${rowIndex}.c${cellIndex}`, inLink)}</td>)}</tr>)}</tbody></table>
-    </div>
+          : <td key={cellIndex}>{renderNodes(cell, `${path}.r${rowIndex}.c${cellIndex}`, inLink)}</td>)}</tr>)}</BbTable>
     case 'link': {
       const href = safeHttpsOrHttpLink(node.href)
       return href && !inLink && !node.children.some(hasInteractiveControl)

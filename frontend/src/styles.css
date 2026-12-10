@@ -49,10 +49,12 @@ button:focus-visible,a:focus-visible {
 }
 
 .header {
-  height: 112px;
+  min-height: 112px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 24px;
+  padding-block: 16px;
   border-bottom: 1px solid #dcded4;
 }
 
@@ -450,7 +452,7 @@ h2 {
     padding: 0 22px;
   }
   .header {
-    height: 82px;
+    min-height: 82px;
   }
   .header-caption {
     display: none;
@@ -529,8 +531,40 @@ h2 {
 .header-nav {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   margin-left: auto;
+}
+
+.header-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+
+.preference-label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #405447;
+}
+
+.preference-label select {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #cbd3c8;
+  border-radius: 6px;
+  background: #fff;
+  color: #183927;
+  font: inherit;
+}
+
+.preference-label select:focus-visible {
+  outline: 2px solid #35633e;
+  outline-offset: 2px;
 }
 
 .header-nav [aria-current=page] {

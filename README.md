@@ -1,5 +1,7 @@
 # GAMELOG — 회원 인증과 Steam 뉴스 자동 수집
 
+헤더에서 한국어·영어와 구매 지역을 선택할 수 있습니다. 영어 이름은 IGDB를 우선 사용하고, 이름이 없으면 Steam 영어 상세 정보에서 가져옵니다. 언어·지역 설정은 탭에 저장되며, 게임 상세에서 선택 지역의 가격을 확인할 수 있습니다. [기능 확장 계획 1·2단계](https://app.notion.com/p/431bcc84e50e817b8c4bdd243a10c723) [지원 국가 및 가격 동기화 가이드](docs/prices.md)
+
 [Steam BBCode 원문 렌더링 계획](https://app.notion.com/p/430bcc84e50e8169a968fcd62700f675)에 따라 뉴스 상세에 서식·본문 이미지·Steam 영상·클릭 후 재생하는 YouTube 프리뷰를 추가했습니다. 기존 평문은 유지하고 `V15__article_bbcode.sql`에서 별도 원문·형식 컬럼을 추가합니다. 기존 기사는 재수집 시 누락된 BBCode만 채우며 관리자 숨김과 게임 분류를 보존합니다. 지원 태그·안전 정책·개발자 직접 확인 절차는 [기사 문서](docs/articles.md#steam-bbcode-원문-표시)를 참고하세요. 계획의 AI 검증 금지 조건에 따라 테스트·빌드·서버·마이그레이션은 실행하지 않았습니다.
 
 [서비스 완성도 고도화 계획의 5단계](https://app.notion.com/p/430bcc84e50e81c3baf2d1e06103e8ad)에 맞춰 즐겨찾기를 뉴스에서 게임으로 전환했습니다. 게임 목록·상세에서 관심 게임을 저장하고 마이페이지에서 게임·가격·뉴스 링크를 확인하며, 뉴스 목록에 관심 게임 필터를 적용할 수 있습니다. 기존 뉴스 즐겨찾기는 Flyway `V14`에서 게임별로 이관하고 뉴스 좋아요는 유지합니다. API와 개발자 수동 검증 절차는 [게임 즐겨찾기 가이드](docs/game-bookmarks.md)에 있습니다. 계획서의 AI 검증 금지 원칙에 따라 이번 변경의 테스트·빌드·서버·마이그레이션 실행은 하지 않았습니다.
@@ -100,6 +102,7 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 | GET | `/api/games/{id}?country=KR` | 공개 | 200 게임 상세·가격·즐겨찾기 상태 |
 | PUT / DELETE | `/api/games/{id}/bookmark` | 활성 회원 | 200 관심 게임 추가·해제 |
 | GET | `/api/me/bookmarks?page=&size=&country=KR` | 활성 회원 | 200 저장한 게임·가격 목록 |
+| GET | `/api/prices/countries` | 공개 | 200 가격 연동 상태·기본 국가·지원 국가 및 통화 |
 | GET | `/api/games/{id}/prices?country=KR` | 공개 | 200 게임 가격 캐시 |
 | POST | `/api/admin/ingestions` | 활성 관리자 | 200 즉시 수집 결과 |
 | GET | `/api/admin/ingestions?page=&size=` | 활성 관리자 | 200 수집 이력 |

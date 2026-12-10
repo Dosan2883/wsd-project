@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +24,7 @@ class ItadPriceBatchReadTest {
     private final ItadGateway gateway = mock(ItadGateway.class);
     private final ItadPriceStore store = mock(ItadPriceStore.class);
     private final ItadSyncLease lease = mock(ItadSyncLease.class);
-    private final ItadPriceService service = new ItadPriceService(properties, games, snapshots, gateway, store, lease);
+    private final ItadPriceService service = new ItadPriceService(properties, games, snapshots, gateway, store, lease, Runnable::run);
     private Instant now;
 
     @BeforeEach void 가격캐시설정() {
@@ -66,7 +65,7 @@ class ItadPriceBatchReadTest {
         verifyNoInteractions(games, gateway, store, lease);
     }
 
-    @Test void 정상과판매없음과실패와만료상태는단건조회와같은정책으로표시한다() {
+    @Test void 저장된정상가격과판매없음과실패와만료상태를구분한다() {
         var ids = List.of(1L, 2L, 3L, 4L, 5L, 6L);
         var records = List.of(
             snapshot(1, "KR", GamePriceSnapshot.Status.AVAILABLE, quote("12000", "KRW"), now, now.plus(1, ChronoUnit.HOURS)),
@@ -76,14 +75,10 @@ class ItadPriceBatchReadTest {
             snapshot(5, "KR", GamePriceSnapshot.Status.AVAILABLE, quote("12000", "KRW"), now.minus(8, ChronoUnit.HOURS), now.minus(2, ChronoUnit.HOURS)),
             snapshot(6, "KR", GamePriceSnapshot.Status.UNMAPPED, null, now, now.plus(1, ChronoUnit.HOURS)));
         when(snapshots.findByGameIdInAndCountryCode(ids, "KR")).thenReturn(records);
-        for (var snapshot : records) {
-            when(games.existsById(snapshot.gameId())).thenReturn(true);
-            when(snapshots.findByGameIdAndCountryCode(snapshot.gameId(), "KR")).thenReturn(Optional.of(snapshot));
-        }
-
         var result = service.readBatch(ids, "KR");
 
-        for (var id : ids) assertThat(result.get(id)).isEqualTo(service.read(id, "KR"));
+        assertThat(result.get(1L).status()).isEqualTo("AVAILABLE");
+        assertThat(result.get(2L).status()).isEqualTo("NO_LISTING");
         assertThat(result.get(3L).status()).isEqualTo("FAILED");
         assertThat(result.get(3L).stale()).isFalse();
         assertThat(result.get(4L).status()).isEqualTo("EXPIRED");
@@ -92,6 +87,7 @@ class ItadPriceBatchReadTest {
         assertThat(result.get(5L).status()).isEqualTo("AVAILABLE");
         assertThat(result.get(5L).stale()).isTrue();
         assertThat(result.get(5L).currentPrice()).isEqualByComparingTo("12000");
+        assertThat(result.get(6L).status()).isEqualTo("UNMAPPED");
         verify(snapshots, times(1)).findByGameIdInAndCountryCode(ids, "KR");
         verifyNoInteractions(gateway, store, lease);
     }
@@ -138,7 +134,7 @@ class ItadPriceBatchReadTest {
 
     @Test void 빈목록은조회없이반환하되지원하지않는국가는거절한다() {
         assertThat(service.readBatch(List.of(), "KR")).isEmpty();
-        assertThatThrownBy(() -> service.readBatch(List.of(), "JP")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.readBatch(List.of(), "ZZ")).isInstanceOf(ApiException.class);
         verifyNoInteractions(games, snapshots, gateway, store, lease);
     }
 

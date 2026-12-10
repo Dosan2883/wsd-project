@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError, getErrorMessage, isAuthFailure, toApiError } from './api'
+import { api, ApiError, isAuthFailure, toApiError } from './api'
 import type { ArticleDetail, ArticlePage, Game } from './articles'
-import { koreanDate, safeHttpLink, trustedThumbnail } from './articles'
+import { localizedGameName, safeHttpLink, trustedThumbnail } from './articles'
+import { useLocale } from './i18n/LocaleContext'
 import SteamGamePicker from './SteamGamePicker'
 import ReportForm from './ReportForm'
 import ArticleComments from './ArticleComments'
@@ -33,10 +34,11 @@ function readRoute() {
 }
 
 export default function ArticleBrowser({ token, onSessionExpired }: { token?: string; onSessionExpired: (failure: ApiError) => void }) {
+  const { locale, t, formatDateTime, formatNumber, showError } = useLocale()
   const [route, setRoute] = useState(readRoute)
   const [query, setQuery] = useState(route.q)
   const [games, setGames] = useState<Game[]>([])
-  const [gamesError, setGamesError] = useState('')
+  const [gamesError, setGamesError] = useState<ApiError | null>(null)
   const [showSteamGames, setShowSteamGames] = useState(false)
   const [list, setList] = useState<ArticlePage | null>(null)
   const [detail, setDetail] = useState<ArticleDetail | null>(null)
@@ -50,13 +52,13 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
 
   useEffect(() => {
     const controller = new AbortController()
-    setGamesError('')
+    setGamesError(null)
     api<Game[]>('/games', { signal: controller.signal }).then(availableGames => {
       if (!controller.signal.aborted) setGames(availableGames)
     }).catch(caught => {
       if (!controller.signal.aborted) {
         setGames([])
-        setGamesError(getErrorMessage(caught, '게임 목록을 불러오지 못했습니다.'))
+        setGamesError(toApiError(caught, ''))
       }
     })
     return () => controller.abort()
@@ -67,12 +69,12 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
     setLoading(true); setError(null); setList(null); setDetail(null)
     async function load() {
       try {
-        if (route.invalid) throw new ApiError(404, 'ARTICLE_NOT_FOUND', '글을 찾을 수 없습니다.')
+        if (route.invalid) throw new ApiError(404, 'ARTICLE_NOT_FOUND', '')
         if (route.id) {
           const article = await api<ArticleDetail>(`/articles/${route.id}`, { token, signal: controller.signal })
           if (!controller.signal.aborted) setDetail(article)
         } else {
-          if (route.onlyBookmarkedGames && !token) throw new ApiError(401, 'UNAUTHENTICATED', '관심 게임 뉴스를 보려면 로그인해 주세요.')
+          if (route.onlyBookmarkedGames && !token) throw new ApiError(401, 'UNAUTHENTICATED', '')
           const params = new URLSearchParams({ page: String(route.page), size: '10', q: route.q })
           if (route.onlyBookmarkedGames) params.set('onlyBookmarkedGames', 'true')
           if (route.gameId) params.set('gameId', route.gameId)
@@ -85,7 +87,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
         }
       } catch (caught) {
         if (controller.signal.aborted) return
-        const failure = toApiError(caught, '글을 불러오지 못했습니다. 다시 시도해 주세요.')
+        const failure = toApiError(caught, '')
         if (token && isAuthFailure(failure)) onSessionExpired(failure)
         else setError(failure)
       } finally { if (!controller.signal.aborted) setLoading(false) }
@@ -132,56 +134,57 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const searched = Boolean(route.q || route.gameId || route.steamAppId || route.onlyBookmarkedGames)
   const pageMissing = list && list.totalPages > 0 && list.page >= list.totalPages
   return <main className="news-layout">
-    <div className="news-heading"><div><span className="eyebrow">게임 뉴스</span><h1>{route.id ? '게임의 다음 이야기' : '새로운 소식을 만나보세요'}</h1><p>관심 있는 게임의 소식을 한곳에서 확인하세요.</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
+    <div className="news-heading"><div><span className="eyebrow">{t('gameNews')}</span><h1>{t(route.id ? 'articleDetailHeading' : 'articleListHeading')}</h1><p>{t('articleIntro')}</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
     {!route.id && !route.invalid && <form className="news-filters" onSubmit={search} role="search">
-      <div className="news-search"><label htmlFor="article-search">제목 검색</label><div><input id="article-search" type="search" placeholder="궁금한 소식을 검색해 보세요" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /><button type="submit" className="filter-button">검색</button></div></div>
+      <div className="news-search"><label htmlFor="article-search">{t('articleTitleSearch')}</label><div><input id="article-search" type="search" placeholder={t('articleSearchPlaceholder')} maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /><button type="submit" className="filter-button">{t('articleSearch')}</button></div></div>
       <div className="game-filter">
-        <label htmlFor="game-filter">게임</label>
+        <label htmlFor="game-filter">{t('articleGameFilter')}</label>
         <div className="game-filter-actions">
           <select id="game-filter" value={selectedGame} onChange={event => changeGame(event.target.value)}>
-            <option value="">전체 게임</option>
-            {games.map(game => <option key={game.id} value={game.id}>{game.name}</option>)}
-            {remoteGame && <option value={selectedGame}>{route.gameName || `Steam 게임 ${route.steamAppId}`}</option>}
+            <option value="">{t('articleAllGames')}</option>
+            {games.map(game => <option key={game.id} value={game.id}>{localizedGameName(game, locale)}</option>)}
+            {remoteGame && <option value={selectedGame}>{route.gameName || t('articleSteamGame', { id: route.steamAppId })}</option>}
           </select>
-          <button type="button" className="filter-button" aria-expanded={showSteamGames} aria-controls={showSteamGames ? 'steam-picker' : undefined} onClick={() => setShowSteamGames(value => !value)}>Steam 전체 게임 검색</button>
+          <button type="button" className="filter-button" aria-expanded={showSteamGames} aria-controls={showSteamGames ? 'steam-picker' : undefined} onClick={() => setShowSteamGames(value => !value)}>{t('articleSearchSteam')}</button>
         </div>
-        {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>선택한 게임 상세 보기 →</a>}
-        {gamesError && <p className="field-help" role="status">{gamesError}</p>}
+        {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>{t('articleSelectedGame')}</a>}
+        {gamesError && <p className="field-help" role="status">{showError(gamesError, 'articleGameLoadError')}</p>}
       </div>
       <div className="interest-filter">{token ? <label>
-        <input type="checkbox" checked={route.onlyBookmarkedGames} onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} /> 관심 게임 뉴스만 보기
-      </label> : <a className="text-button" href="#/login">로그인 후 관심 게임 뉴스 보기</a>}</div>
+        <input type="checkbox" checked={route.onlyBookmarkedGames} onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} /> {t('articleBookmarkedOnly')}
+      </label> : <a className="text-button" href="#/login">{t('articleBookmarkLoginLink')}</a>}</div>
     </form>}
     {showSteamGames && !route.id && !route.invalid && <SteamGamePicker onSelect={selectSteamGame} onClose={() => setShowSteamGames(false)} />}
-    {loading && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />글을 불러오는 중입니다…</p>}
+    {loading && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />{t('articleLoading')}</p>}
     {error && <div className="news-state">
-      {error.status === 404 && <h2>글을 볼 수 없습니다</h2>}
-      <p className="error" role="alert">{error.message || '글을 불러오지 못했습니다. 다시 시도해 주세요.'}</p>
-      {error.status === 401 && !token && <a className="text-button" href="#/login">로그인</a>}
-      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>다시 시도</button>}
-      {(route.id || route.invalid) && <a className="text-button" href={listUrl(route.page)}>목록으로 돌아가기</a>}
+      {error.status === 404 && <h2>{t('articleUnavailable')}</h2>}
+      <p className="error" role="alert">{error.status === 401 && !token && route.onlyBookmarkedGames
+        ? t('articleBookmarkLoginRequired') : showError(error, 'articleLoadError')}</p>
+      {error.status === 401 && !token && <a className="text-button" href="#/login">{t('articleLogin')}</a>}
+      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('articleRetry')}</button>}
+      {(route.id || route.invalid) && <a className="text-button" href={listUrl(route.page)}>{t('articleReturnToList')}</a>}
     </div>}
     {!loading && list && <>
-      <div className="list-summary"><h2>공개된 글 <span>{list.totalElements}</span></h2><span>최신 발행순</span></div>
-      {pageMissing ? <div className="news-state"><h2>이 페이지에는 글이 없습니다</h2><a href={listUrl(0)} className="text-button">첫 페이지로</a></div> : list.items.length === 0 ? <div className="news-state"><h2>{route.steamAppId && !route.q ? '이 게임의 뉴스가 아직 없습니다' : searched ? '검색 결과가 없습니다' : '아직 공개된 글이 없습니다'}</h2><p>{searched ? '다른 검색어나 게임을 선택해 보세요.' : '새로운 소식이 준비되면 이곳에 표시됩니다.'}</p>{(searched || route.page > 0) && <a href="#/articles" className="text-button">전체 글 보기</a>}</div> : <div className="article-grid">{list.items.map(article => <article className="article-card" key={article.id}>
+      <div className="list-summary"><h2>{t('articlePublished')} <span>{formatNumber(list.totalElements)}</span></h2><span>{t('articleNewest')}</span></div>
+      {pageMissing ? <div className="news-state"><h2>{t('articlePageMissing')}</h2><a href={listUrl(0)} className="text-button">{t('articleFirstPage')}</a></div> : list.items.length === 0 ? <div className="news-state"><h2>{t(route.steamAppId && !route.q ? 'articleGameEmpty' : searched ? 'articleSearchEmpty' : 'articleListEmpty')}</h2><p>{t(searched ? 'articleSearchAgain' : 'articleListEmptyHint')}</p>{(searched || route.page > 0) && <a href="#/articles" className="text-button">{t('articleShowAll')}</a>}</div> : <div className="article-grid">{list.items.map(article => <article className="article-card" key={article.id}>
         {trustedThumbnail(article.thumbnailUrl) && <img key={article.thumbnailUrl} className="article-thumbnail" src={trustedThumbnail(article.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta">{article.game ? <a className="game-label" href={`#/games/${article.game.id}`}>{article.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
-        <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3><p>{article.excerpt}</p><div className="article-card-footer"><span>{article.source.name}</span><time dateTime={article.publishedAt}>{koreanDate(article.publishedAt)}</time></div>
+        <div className="article-card-meta">{article.game ? <a className="game-label" href={`#/games/${article.game.id}`}>{localizedGameName(article.game, locale)}</a> : <span className="game-label unclassified">{t('articleUnclassified')}</span>}</div>
+        <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3><p>{article.excerpt}</p><div className="article-card-footer"><span>{article.source.name}</span><time dateTime={article.publishedAt}>{formatDateTime(article.publishedAt)}</time></div>
       </article>)}</div>}
       {!pageMissing && list.totalPages > 1 && <Pagination page={list.page} totalPages={list.totalPages}
-        label="글 목록 페이지" hrefForPage={page => listUrl(page)} />}
+        label={t('articlePagination')} hrefForPage={page => listUrl(page)} />}
     </>}
     {!loading && detail && <>
-      <a href={listUrl(route.page)} className="back-to-list">← 글 목록으로</a>
+      <a href={listUrl(route.page)} className="back-to-list">{t('articleBackToList')}</a>
       <article className="article-detail">
         {!duplicateThumbnail && trustedThumbnail(detail.thumbnailUrl) && <img key={detail.thumbnailUrl} className="detail-thumbnail" src={trustedThumbnail(detail.thumbnailUrl)!} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta">{detail.game ? <a className="game-label" href={`#/games/${detail.game.id}`}>{detail.game.name}</a> : <span className="game-label unclassified">미분류</span>}</div>
-        <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{koreanDate(detail.publishedAt)} (한국 시간)</time></div>
-        {richBody ? <SteamBbcodeRenderer key={detail.id} bbcode={richBody} /> : <div className="article-body">{detail.body}</div>}
-        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">원문 보기 ↗</a>}
-        <ArticleReactions key={detail.id} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
-        <ReportForm key={`${detail.id}:${Boolean(token)}`} id={detail.id} token={token} onAuthFailure={onSessionExpired} />
-        <ArticleComments key={detail.id} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
+        <div className="article-card-meta">{detail.game ? <a className="game-label" href={`#/games/${detail.game.id}`}>{localizedGameName(detail.game, locale)}</a> : <span className="game-label unclassified">{t('articleUnclassified')}</span>}</div>
+        <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{formatDateTime(detail.publishedAt, true)}</time></div>
+        {richBody ? <SteamBbcodeRenderer key={`body:${detail.id}`} bbcode={richBody} /> : <div className="article-body">{detail.body}</div>}
+        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">{t('articleViewOriginal')}</a>}
+        <ArticleReactions key={`reactions:${detail.id}`} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
+        <ReportForm key={`report:${detail.id}:${Boolean(token)}`} id={detail.id} token={token} onAuthFailure={onSessionExpired} />
+        <ArticleComments key={`comments:${detail.id}`} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />
       </article>
     </>}
   </main>

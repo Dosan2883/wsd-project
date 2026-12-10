@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
-import { koreanDate } from './articles'
+import { useLocale } from './i18n/LocaleContext'
 import IgdbSyncPanel from './IgdbSyncPanel'
 import PriceSyncPanel from './PriceSyncPanel'
 import type { PageResponse } from './api'
@@ -12,14 +12,17 @@ export type IngestionRun = {
   failedCount: number; errorSummary: string | null
 }
 type RunPage = PageResponse<IngestionRun> & { enabled?: boolean; schedulingEnabled?: boolean; intervalMs?: number }
-const labels = { RUNNING: '수집 중', SUCCESS: '성공', PARTIAL: '일부 실패', FAILED: '실패' }
+const labels = { RUNNING: 'ingestionRunning', SUCCESS: 'ingestionSuccess', PARTIAL: 'ingestionPartial', FAILED: 'ingestionFailed' } as const
+const tableHeadings = ['ingestionRun', 'ingestionTime', 'ingestionTrigger', 'ingestionStatus', 'ingestionFetched',
+  'ingestionSaved', 'ingestionDuplicate', 'ingestionFailed', 'ingestionErrorSummary'] as const
 
 export default function IngestionPanel({ token, onAuthFailure }: { token: string; onAuthFailure: (error: ApiError) => void }) {
+  const { t, showError, formatDateTime, formatNumber, timeZoneLabel } = useLocale()
   const [page, setPage] = useState(0)
   const [history, setHistory] = useState<RunPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [collecting, setCollecting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ failure: ApiError; fallback: 'ingestionHistoryError' | 'ingestionStartError' } | null>(null)
   const [result, setResult] = useState<IngestionRun | null>(null)
   const readRequest = useRef<AbortController | null>(null)
   const writeRequest = useRef<AbortController | null>(null)
@@ -27,16 +30,16 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
   const load = useCallback(async (targetPage: number) => {
     readRequest.current?.abort()
     const controller = new AbortController(); readRequest.current = controller
-    setLoading(true); setError('')
+    setLoading(true); setError(null)
     try {
       const rows = await api<RunPage>(`/admin/ingestions?page=${targetPage}&size=10`, { token, signal: controller.signal })
       if (!controller.signal.aborted) setHistory(rows)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '수집 이력을 불러오지 못했습니다.')
+      const failure = toApiError(caught, '')
       setHistory(null)
       if (isAuthFailure(failure)) onAuthFailure(failure)
-      else setError(failure.message)
+      else setError({ failure, fallback: 'ingestionHistoryError' })
     } finally { if (!controller.signal.aborted) setLoading(false) }
   }, [token, onAuthFailure])
 
@@ -51,35 +54,62 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
   async function collect() {
     if (collecting) return
     const controller = new AbortController(); writeRequest.current = controller
-    setCollecting(true); setError(''); setResult(null)
+    setCollecting(true); setError(null); setResult(null)
     try {
       const completed = await api<IngestionRun>('/admin/ingestions', { method: 'POST', token, signal: controller.signal })
       if (controller.signal.aborted) return
       setResult(completed); setPage(0); await load(0)
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, 'Steam 수집을 시작하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) onAuthFailure(failure)
       else {
         if (failure.status === 409) await load(page)
-        if (!controller.signal.aborted) setError(failure.message)
+        if (!controller.signal.aborted) setError({ failure, fallback: 'ingestionStartError' })
       }
     } finally { if (!controller.signal.aborted) setCollecting(false) }
   }
 
   const running = collecting || !!history?.items.some(run => run.status === 'RUNNING' && Date.now() - Date.parse(run.startedAt) < 600000)
+  const intervalMinutes = Math.round((history?.intervalMs ?? 1800000) / 60000)
   return <main className="news-layout">
-    <div className="news-heading"><div><span className="eyebrow">관리자 · 뉴스 수집</span><h1>Steam 뉴스 수집 관리</h1><p>등록된 Steam 게임의 공식 소식을 수집하고 실행 결과를 확인합니다.</p></div></div>
-    <div className="ingestion-controls"><div><h2>자동 수집과 즉시 실행</h2><p>{history?.schedulingEnabled === false ? '현재 예약 수집은 꺼져 있습니다.' : `예약 수집은 ${Math.round((history?.intervalMs ?? 1800000) / 60000)}분 간격입니다.`} 지금 실행하면 등록된 게임을 일괄 수집합니다.</p></div>
-      <button className="primary-button ingestion-start" disabled={running || history?.enabled === false} onClick={() => { void collect() }}>{history?.enabled === false ? '수집 비활성화' : running ? '수집 중…' : '지금 수집하기'}</button>
+    <div className="news-heading"><div><span className="eyebrow">{t('ingestionEyebrow')}</span><h1>{t('ingestionTitle')}</h1><p>{t('ingestionIntro')}</p></div></div>
+    <div className="ingestion-controls">
+      <div><h2>{t('ingestionControls')}</h2><p>{history?.schedulingEnabled === false ? t('ingestionScheduleOff')
+        : t('ingestionInterval', { minutes: formatNumber(intervalMinutes) })} {t('ingestionStartHint')}</p></div>
+      <button className="primary-button ingestion-start" disabled={running || history?.enabled === false} onClick={() => { void collect() }}>
+        {t(history?.enabled === false ? 'ingestionDisabled' : running ? 'ingestionPending' : 'ingestionStart')}
+      </button>
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
-    {result && <p className="notice" role="status">수집 결과: {labels[result.status]} · 수신 {result.fetchedCount} · 신규 {result.savedCount} · 중복 {result.duplicateCount} · 실패 {result.failedCount}</p>}
-    <div className="list-summary"><h2>실행 이력 <span>{history?.totalElements ?? 0}</span></h2><button className="filter-button" disabled={loading} onClick={() => { void load(page) }}>이력 새로고침</button></div>
-    {loading && !history && <p className="news-state" role="status">수집 이력을 불러오는 중입니다…</p>}
-    {history && history.items.length === 0 && <p className="news-state">아직 수집 이력이 없습니다. 지금 수집하거나 예약 실행을 기다려 주세요.</p>}
-    {history && history.items.length > 0 && <div className="ingestion-table-wrapper"><table className="ingestion-table"><caption>Steam 수집 실행 이력</caption><thead><tr><th>실행</th><th>시각 (한국 시간)</th><th>방식</th><th>상태</th><th>수신</th><th>신규</th><th>중복</th><th>실패</th><th>오류 요약</th></tr></thead><tbody>{history.items.map(run => <tr key={run.id}><td>#{run.id}</td><td><time dateTime={run.startedAt}>{koreanDate(run.startedAt)}</time><br /><span>{run.finishedAt ? `${koreanDate(run.finishedAt)} 종료` : '진행 중'}</span></td><td>{run.trigger === 'MANUAL' ? '즉시 실행' : '예약 실행'}</td><td><span className={`ingestion-status ${run.status.toLowerCase()}`}>{labels[run.status]}</span></td><td>{run.fetchedCount}</td><td>{run.savedCount}</td><td>{run.duplicateCount}</td><td>{run.failedCount}</td><td className="ingestion-error">{run.errorSummary ?? '—'}</td></tr>)}</tbody></table></div>}
-    {history && history.totalPages > 1 && <Pagination page={page} totalPages={history.totalPages} label="수집 이력 페이지"
+    {error && <p className="error" role="alert">{showError(error.failure, error.fallback)}</p>}
+    {result && <p className="notice" role="status">{t('ingestionResult', {
+      status: t(labels[result.status]), fetched: formatNumber(result.fetchedCount), saved: formatNumber(result.savedCount),
+      duplicate: formatNumber(result.duplicateCount), failed: formatNumber(result.failedCount),
+    })}</p>}
+    <div className="list-summary"><h2>{t('ingestionRunHistory')} <span>{formatNumber(history?.totalElements ?? 0)}</span></h2>
+      <button className="filter-button" disabled={loading} onClick={() => { void load(page) }}>{t('ingestionRefresh')}</button>
+    </div>
+    {loading && !history && <p className="news-state" role="status">{t('ingestionHistoryLoading')}</p>}
+    {history && history.items.length === 0 && <p className="news-state">{t('ingestionHistoryEmpty')}</p>}
+    {history && history.items.length > 0 && <div className="ingestion-table-wrapper">
+      <table className="ingestion-table">
+        <caption>{t('ingestionTable')}</caption>
+        <thead><tr>{tableHeadings.map(key => <th key={key}>{t(key, { zone: timeZoneLabel })}</th>)}</tr></thead>
+        <tbody>{history.items.map(run => <tr key={run.id}>
+          <td>#{run.id}</td>
+          <td><time dateTime={run.startedAt}>{formatDateTime(run.startedAt, false)}</time><br />
+            {run.finishedAt ? <time dateTime={run.finishedAt}>{t('ingestionFinishedAt', { time: formatDateTime(run.finishedAt, false) })}</time>
+              : <span>{t('ingestionInProgress')}</span>}
+          </td>
+          <td>{t(run.trigger === 'MANUAL' ? 'ingestionManual' : 'ingestionScheduled')}</td>
+          <td><span className={`ingestion-status ${run.status.toLowerCase()}`}>{t(labels[run.status])}</span></td>
+          <td>{formatNumber(run.fetchedCount)}</td><td>{formatNumber(run.savedCount)}</td>
+          <td>{formatNumber(run.duplicateCount)}</td><td>{formatNumber(run.failedCount)}</td>
+          <td className="ingestion-error">{run.errorSummary ?? '—'}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    {history && history.totalPages > 1 && <Pagination page={page} totalPages={history.totalPages} label={t('ingestionPages')}
       onPageChange={setPage} disabled={loading} />}
     <IgdbSyncPanel token={token} onAuthFailure={onAuthFailure} />
     <PriceSyncPanel token={token} onAuthFailure={onAuthFailure} />

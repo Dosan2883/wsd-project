@@ -21,15 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GameBookmarkService {
     public record State(long gameId, boolean bookmarked) {}
-    public record BookmarkView(long gameId, String name, long steamAppId, String coverUrl, List<String> genres,
+    public record BookmarkView(long gameId, String name, String englishName, long steamAppId, String coverUrl, List<String> genres,
                                LocalDate releaseDate, long publishedArticleCount, ItadPriceService.PriceView price,
                                Instant bookmarkedAt) {}
     public record BookmarkPage(List<BookmarkView> items, int page, int size, long totalElements, int totalPages) {}
 
-    private record SavedGame(long id, String name, long steamAppId, String coverUrl, List<String> genres,
+    private record SavedGame(long id, String name, String englishName, long steamAppId, String coverUrl, List<String> genres,
                              LocalDate releaseDate, long articleCount, Instant bookmarkedAt) {
         BookmarkView view(ItadPriceService.PriceView price) {
-            return new BookmarkView(id, name, steamAppId, coverUrl, genres, releaseDate, articleCount, price, bookmarkedAt);
+            return new BookmarkView(id, name, englishName, steamAppId, coverUrl, genres, releaseDate, articleCount, price, bookmarkedAt);
         }
     }
 
@@ -82,7 +82,7 @@ public class GameBookmarkService {
     public BookmarkPage bookmarks(long userId, int page, int size, String country) {
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM game_bookmarks WHERE user_id = ?", Long.class, userId);
         var saved = jdbc.query("""
-            SELECT g.id, g.name, g.steam_app_id, g.cover_image_id, g.header_image_url, g.genres, g.release_date,
+            SELECT g.id, g.name, g.english_name, g.steam_app_id, g.cover_image_id, g.header_image_url, g.genres, g.release_date,
                    b.created_at AS bookmarked_at,
                    (SELECT COUNT(*) FROM articles a WHERE a.game_id = g.id AND a.status = 'PUBLISHED') AS article_count
             FROM game_bookmarks b
@@ -98,7 +98,7 @@ public class GameBookmarkService {
     }
 
     private SavedGame savedGame(ResultSet row) throws SQLException {
-        return new SavedGame(row.getLong("id"), row.getString("name"), row.getLong("steam_app_id"),
+        return new SavedGame(row.getLong("id"), row.getString("name"), row.getString("english_name"), row.getLong("steam_app_id"),
             GameMetadataFormatter.coverUrl(row.getString("cover_image_id"), row.getString("header_image_url")),
             GameMetadataFormatter.names(json, row.getString("genres")), row.getObject("release_date", LocalDate.class), row.getLong("article_count"),
             row.getObject("bookmarked_at", OffsetDateTime.class).toInstant());

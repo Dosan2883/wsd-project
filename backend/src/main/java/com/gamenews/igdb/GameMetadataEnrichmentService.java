@@ -59,7 +59,7 @@ public class GameMetadataEnrichmentService {
             var targets = games.findAllById(selected).stream().sorted(Comparator.comparing(Game::getId)).toList();
             Instant now = Instant.now();
             for (var game : targets) {
-                if ((igdbAvailable && hasIgdbDetails(game)) || (skipFresh && isSteamFresh(game, now))) {
+                if ((igdbAvailable && hasIgdbDetails(game)) || (skipFresh && game.getEnglishName() != null && isSteamFresh(game, now))) {
                     available++;
                     continue;
                 }
@@ -88,7 +88,7 @@ public class GameMetadataEnrichmentService {
     }
 
     private static boolean hasIgdbDetails(Game game) {
-        return game.getMetadataSource() == Game.MetadataSource.IGDB && game.getIgdbSyncStatus() == Game.IgdbSyncStatus.SYNCED
+        return game.getEnglishName() != null && game.getMetadataSource() == Game.MetadataSource.IGDB && game.getIgdbSyncStatus() == Game.IgdbSyncStatus.SYNCED
             && game.getIgdbErrorSummary() == null;
     }
 
@@ -105,7 +105,7 @@ public class GameMetadataEnrichmentService {
         String developers = IgdbSyncService.encodeNames(json, details.developers(), 2000);
         String publishers = IgdbSyncService.encodeNames(json, details.publishers(), 2000);
         return Boolean.TRUE.equals(write.execute(status -> games.findForUpdate(target.getId()).map(game -> {
-            game.syncSteamMetadata(details.summary(), details.releaseDate(), genres, platforms, details.headerImageUrl(),
+            game.syncSteamMetadata(details.summary(), details.releaseDate(), genres, platforms, details.englishName(), details.headerImageUrl(),
                 details.officialUrl(), developers, publishers, Instant.now());
             return true;
         }).orElse(false)));

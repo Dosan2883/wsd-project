@@ -4,7 +4,6 @@ import { api, ApiError, isAuthFailure, toApiError } from './api'
 import type { Session, Suspension, User } from './api'
 import ArticleBrowser from './ArticleBrowser'
 import { forgetSession, readSession, rememberSession } from './session'
-import { koreanDate } from './articles'
 import IngestionPanel from './IngestionPanel'
 import ModerationHistory from './ModerationHistory'
 import MyReports from './MyReports'
@@ -17,8 +16,11 @@ import { useHashChange } from './useHashChange'
 import HeaderNav from './HeaderNav'
 import AuthPanel from './AuthPanel'
 import AccountPanel from './AccountPanel'
+import { useLocale } from './i18n/LocaleContext'
+import type { MessageKey } from './i18n/types'
 
 type Page = 'login' | 'signup' | 'account' | 'articles' | 'games' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
+type Notice = MessageKey | { failure: ApiError; fallback: MessageKey }
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
@@ -29,18 +31,19 @@ function initialPage(): Page {
 }
 
 export default function App() {
+  const { t, formatDateTime, showError, showFields } = useLocale()
   const [page, setPage] = useState<Page>(initialPage)
   const [session, setSession] = useState<Session | null>(null)
   const [storedSession] = useState(readSession)
   const [restoring, setRestoring] = useState(Boolean(storedSession))
-  const [suspension, setSuspension] = useState<Suspension | null>(null)
+  const [suspension, setSuspension] = useState<Suspension | true | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
-  const [fields, setFields] = useState<Record<string, string>>({})
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [error, setError] = useState<{ failure: ApiError; fallback: MessageKey } | null>(null)
+  const [passwordTooLong, setPasswordTooLong] = useState(false)
   const [pending, setPending] = useState(false)
-  const [adminMessage, setAdminMessage] = useState('')
+  const [adminVerified, setAdminVerified] = useState(false)
   const requestRef = useRef<AbortController | null>(null)
 
   const navigate = useCallback((next: Exclude<Page, 'game-detail'>) => {
@@ -49,12 +52,12 @@ export default function App() {
     setPage(next)
     window.location.hash = `/${next}`
     setPassword('')
-    setError('')
-    setFields({})
-    setAdminMessage('')
+    setError(null)
+    setPasswordTooLong(false)
+    setAdminVerified(false)
   }, [])
 
-  const clearSession = useCallback((message: string, keepArticleRoute = false) => {
+  const clearSession = useCallback((message: Notice, keepArticleRoute = false) => {
     forgetSession()
     setSession(null)
     setSuspension(null)
@@ -62,10 +65,10 @@ export default function App() {
     setNotice(message)
   }, [navigate])
 
-  const handleAuthFailure = useCallback((failure: ApiError) => {
-    clearSession(failure.message, true)
+  const handleAuthFailure = useCallback((failure: ApiError, fallback: MessageKey = 'sessionRestoreFailed') => {
+    clearSession({ failure, fallback }, true)
     if (failure.code === 'ACCOUNT_SUSPENDED') {
-      setSuspension(failure.suspension ?? { reason: '자세한 정지 사유는 관리자에게 문의해 주세요.', suspendedAt: null })
+      setSuspension(failure.suspension ?? true)
     }
   }, [clearSession])
 
@@ -77,14 +80,14 @@ export default function App() {
         const user = await api<User>('/me', { token: storedSession!.accessToken, signal: controller.signal })
         if (controller.signal.aborted) return
         if (Date.parse(storedSession!.expiresAt) <= Date.now()) {
-          clearSession('로그인이 만료되었습니다. 다시 로그인해 주세요.', true)
+          clearSession('sessionExpired', true)
           return
         }
         setSession({ ...storedSession!, tokenType: 'Bearer', user })
         const currentPage = initialPage()
         if (currentPage === 'login' || currentPage === 'signup') navigate('articles')
       } catch (caught) {
-        if (!controller.signal.aborted) handleAuthFailure(toApiError(caught, '로그인 정보를 확인하지 못했습니다.'))
+        if (!controller.signal.aborted) handleAuthFailure(toApiError(caught, ''))
       } finally { if (!controller.signal.aborted) setRestoring(false) }
     }
     void restoreSession()
@@ -96,23 +99,23 @@ export default function App() {
     requestRef.current?.abort()
     setPending(false)
     setPassword('')
-    setError('')
-    setFields({})
+    setError(null)
+    setPasswordTooLong(false)
     setPage(next)
   })
   useEffect(() => () => requestRef.current?.abort(), [])
 
   useEffect(() => {
     if (!session) return
-    const timeout = window.setTimeout(() => clearSession('로그인이 만료되었습니다. 다시 로그인해 주세요.', true), Math.max(0, Date.parse(session.expiresAt) - Date.now()))
+    const timeout = window.setTimeout(() => clearSession('sessionExpired', true), Math.max(0, Date.parse(session.expiresAt) - Date.now()))
     return () => window.clearTimeout(timeout)
   }, [session, clearSession])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending) return
-    setError(''); setNotice(''); setFields({})
-    if (new TextEncoder().encode(password).length > 72) { setFields({ password: '비밀번호는 UTF-8 기준 72바이트 이하로 입력해 주세요.' }); return }
+    setError(null); setNotice(null); setPasswordTooLong(false)
+    if (new TextEncoder().encode(password).length > 72) { setPasswordTooLong(true); return }
     setPending(true)
     const controller = new AbortController()
     requestRef.current = controller
@@ -121,7 +124,7 @@ export default function App() {
         await api<User>('/auth/signup', { method: 'POST', body: { email, password }, signal: controller.signal })
         if (controller.signal.aborted) return
         navigate('login')
-        setNotice('회원가입이 완료되었습니다. 새 계정으로 로그인해 주세요.')
+        setNotice('signupComplete')
       } else {
         const result = await api<Session>('/auth/login', { method: 'POST', body: { email, password }, signal: controller.signal })
         if (controller.signal.aborted) return
@@ -132,31 +135,30 @@ export default function App() {
       }
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '요청을 처리하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (failure.code === 'ACCOUNT_SUSPENDED') { handleAuthFailure(failure); return }
-      setError(failure.message)
-      setFields(failure.fields ?? {})
+      setError({ failure, fallback: 'requestFailed' })
     } finally { if (!controller.signal.aborted) setPending(false) }
   }
 
   async function checkAccess(admin: boolean) {
     if (!session || pending) return
-    setPending(true); setError(''); setNotice(''); setAdminMessage('')
+    setPending(true); setError(null); setNotice(null); setAdminVerified(false)
     const controller = new AbortController()
     requestRef.current = controller
     try {
       if (admin) {
-        const result = await api<{ message: string }>('/admin/access', { token: session.accessToken, signal: controller.signal })
-        if (!controller.signal.aborted) setAdminMessage(result.message)
+        await api<{ message: string }>('/admin/access', { token: session.accessToken, signal: controller.signal })
+        if (!controller.signal.aborted) setAdminVerified(true)
       } else {
         const user = await api<User>('/me', { token: session.accessToken, signal: controller.signal })
-        if (!controller.signal.aborted) { setSession({ ...session, user }); setNotice('서버에서 현재 회원 정보를 확인했습니다.') }
+        if (!controller.signal.aborted) { setSession({ ...session, user }); setNotice('accountChecked') }
       }
     } catch (caught) {
       if (controller.signal.aborted) return
-      const failure = toApiError(caught, '계정 정보를 확인하지 못했습니다.')
+      const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) handleAuthFailure(failure)
-      else setError(failure.message)
+      else setError({ failure, fallback: 'accountCheckFailed' })
     } finally { if (!controller.signal.aborted) setPending(false) }
   }
 
@@ -172,32 +174,39 @@ export default function App() {
     if (page === 'my-page') reportsView = <BookmarkList {...access} />
     if (adminManagement) {
       if (session.user.role !== 'ADMIN') {
-        reportsView = <main className="news-layout"><p className="news-state" role="alert">{page === 'users' ? '회원 관리는 관리자만 이용할 수 있습니다.' : '신고 관리는 관리자만 이용할 수 있습니다.'}</p></main>
+        reportsView = <main className="news-layout"><p className="news-state" role="alert">{t(page === 'users' ? 'usersAdminOnly' : 'reportsAdminOnly')}</p></main>
       } else {
         reportsView = page === 'users' ? <UserManagement {...access} currentUserId={session.user.id} />
           : page === 'reports' ? <ReportInbox {...access} /> : <ModerationHistory {...access} />
       }
     }
   }
+  const noticeText = typeof notice === 'string' ? t(notice) : notice ? showError(notice.failure, notice.fallback) : ''
+  const errorText = error ? showError(error.failure, error.fallback) : ''
+  const suspensionDate = formatDateTime(suspension && suspension !== true ? suspension.suspendedAt : null, true)
+  const fields = passwordTooLong ? { password: t('passwordSize') } : showFields(error?.failure.fields ?? {})
   return <div className="shell">
-    <HeaderNav session={session} page={page} restoring={restoring} onLogout={() => clearSession('로그아웃되었습니다.')} />
-    {suspension && <section className="suspension-banner" role="alert" aria-label="계정 정지 안내"><h2>계정 이용이 정지되었습니다</h2><dl><div><dt>정지 사유</dt><dd>{suspension.reason}</dd></div><div><dt>정지 일시</dt><dd>{suspension.suspendedAt && Number.isFinite(Date.parse(suspension.suspendedAt)) ? `${koreanDate(suspension.suspendedAt)} (한국 시간)` : '과거 정지 일시가 등록되어 있지 않습니다.'}</dd></div></dl></section>}
-    {!restoring && (page === 'articles' || page === 'games' || page === 'game-detail') && notice && <p className="notice" role="status">{notice}</p>}
-    {restoring ? <main className="news-layout"><p className="news-state" role="status">서버에서 로그인 정보를 확인하는 중입니다…</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'games' ? <GameCatalogPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
+    <HeaderNav session={session} page={page} restoring={restoring} onLogout={() => clearSession('loggedOut')} />
+    {suspension && <section className="suspension-banner" role="alert" aria-label={t('suspensionBanner')}>
+      <h2>{t('suspensionTitle')}</h2><dl><div><dt>{t('suspensionReason')}</dt><dd>{suspension === true ? t('suspensionUnknownReason') : suspension.reason}</dd></div>
+        <div><dt>{t('suspensionDate')}</dt><dd>{suspensionDate || t('suspensionUnknownDate')}</dd></div></dl>
+    </section>}
+    {!restoring && (page === 'articles' || page === 'games' || page === 'game-detail') && noticeText && <p className="notice" role="status">{noticeText}</p>}
+    {restoring ? <main className="news-layout"><p className="news-state" role="status">{t('sessionRestoring')}</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'games' ? <GameCatalogPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
       <aside className="intro">
-        <span className="eyebrow">YOUR NEXT CHAPTER</span>
-        <h1>좋아하는 게임의<br />다음 이야기를<br /><span>함께 만나세요.</span></h1>
-        <p>게임 소식을 읽고, 생각을 나누고.<br />나만의 게임 기록을 시작하는 첫걸음.</p>
-        <div className="orbit" aria-hidden="true"><div className="orbit-ring" /><span className="orbit-center">G</span><span className="orbit-tag one">NEWS</span><span className="orbit-tag two">COMMUNITY</span><span className="orbit-star">✦</span></div>
-        <div className="intro-footer"><span className="status-dot" /> GAME NEWS & COMMUNITY</div>
+        <span className="eyebrow">{t('introEyebrow')}</span>
+        <h1>{t('introTitleFirst')}{' '}<br />{t('introTitleSecond')}{' '}<br /><span>{t('introTitleLast')}</span></h1>
+        <p>{t('introFirst')}{' '}<br />{t('introSecond')}</p>
+        <div className="orbit" aria-hidden="true"><div className="orbit-ring" /><span className="orbit-center">G</span><span className="orbit-tag one">{t('introNews')}</span><span className="orbit-tag two">{t('introCommunity')}</span><span className="orbit-star">✦</span></div>
+        <div className="intro-footer"><span className="status-dot" /> {t('introFooter')}</div>
       </aside>
-      {form ? <AuthPanel signup={signup} email={email} password={password} pending={pending} notice={notice}
-        needsLogin={needsLogin} error={error} fields={fields} onEmailChange={setEmail} onPasswordChange={setPassword}
-        onSubmit={submit} onNavigate={next => { navigate(next); setNotice('') }} />
-        : session && <AccountPanel session={session} pending={pending} notice={notice} adminMessage={adminMessage}
+      {form ? <AuthPanel signup={signup} email={email} password={password} pending={pending} notice={noticeText}
+        needsLogin={needsLogin} error={errorText} fields={fields} onEmailChange={setEmail} onPasswordChange={setPassword}
+        onSubmit={submit} onNavigate={next => { navigate(next); setNotice(null) }} />
+        : session && <AccountPanel session={session} pending={pending} notice={noticeText} error={errorText} adminMessage={adminVerified ? t('adminChecked') : ''}
           onRefresh={() => { void checkAccess(false) }} onCheckAdmin={() => { void checkAccess(true) }} />}
     </main>)}
-    <footer className="footer"><span>© {new Date().getFullYear()} GAMELOG</span><span>게임을 좋아하는 우리를 위한 공간</span></footer>
+    <footer className="footer"><span>© {new Date().getFullYear()} GAMELOG</span><span>{t('footerTagline')}</span></footer>
   </div>
 }
 

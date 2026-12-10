@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import org.jsoup.Jsoup;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,12 +46,23 @@ public class SteamStoreSearch {
     }
 
     public StorePage search(String query, int page) {
+        return search(query, page, "ko");
+    }
+
+    public StorePage search(String query, int page, String language) {
         if (!requests.tryAcquire()) throw unavailable();
         try {
             int start = page * PAGE_SIZE;
             String term = URLEncoder.encode(query.strip(), StandardCharsets.UTF_8);
             String order = term.isEmpty() ? "&filter=topsellers" : "";
-            var uri = URI.create(endpoint + "?category1=998&infinite=1&cc=kr&l=koreana&start="
+            if (language == null) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "언어는 ko 또는 en이어야 합니다.");
+            String normalizedLanguage = language.toLowerCase(Locale.ROOT);
+            if (!normalizedLanguage.equals("ko") && !normalizedLanguage.equals("en")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "언어는 ko 또는 en이어야 합니다.");
+            }
+            String country = normalizedLanguage.equals("en") ? "us" : "kr";
+            String steamLanguage = normalizedLanguage.equals("en") ? "english" : "koreana";
+            var uri = URI.create(endpoint + "?category1=998&infinite=1&cc=" + country + "&l=" + steamLanguage + "&start="
                 + start + "&count=" + PAGE_SIZE + "&term=" + term + order);
             var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).header("Accept", "application/json").build();
             try {

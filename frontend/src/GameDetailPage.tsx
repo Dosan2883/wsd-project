@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from './api'
 import type { ArticleSummary, Game } from './articles'
-import { koreanDate, safeHttpsLink, trustedThumbnail } from './articles'
+import { localizedGameName, safeHttpsLink, trustedThumbnail } from './articles'
 import GamePriceCard from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
 import GameBookmarkButton from './GameBookmarkButton'
 import { useHashChange } from './useHashChange'
+import { useLocale } from './i18n/LocaleContext'
+import { useRegion } from './RegionContext'
 
 type Company = { name: string; websiteUrl: string | null }
 export type GameDetail = Game & {
@@ -24,13 +26,16 @@ function readGameId() {
 const ignoreAuthFailure = () => {}
 
 function CompanyList({ title, companies }: { title: string; companies: Company[] }) {
+  const { t } = useLocale()
   return <section className="game-company-group"><h3>{title}</h3>{companies.length ? <ul>{companies.map((company, index) => {
     const link = safeHttpsLink(company.websiteUrl)
     return <li key={`${company.name}-${index}`}>{link ? <a href={link} target="_blank" rel="noopener noreferrer">{company.name} ↗</a> : company.name}</li>
-  })}</ul> : <p>정보 없음</p>}</section>
+  })}</ul> : <p>{t('infoMissing')}</p>}</section>
 }
 
 export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailure }: { token?: string; onAuthFailure?: (failure: ApiError) => void }) {
+  const { locale, t, formatDate, formatDateTime, showError } = useLocale()
+  const { country, ready } = useRegion()
   const [gameId, setGameId] = useState(readGameId)
   const [game, setGame] = useState<GameDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -40,74 +45,77 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
   useHashChange(() => setGameId(readGameId()))
 
   useEffect(() => {
+    if (!ready) return
     const controller = new AbortController()
     setLoading(true); setError(null); setGame(null); setFailedCover(null)
     async function load() {
       try {
-        if (!gameId) throw new ApiError(404, 'GAME_NOT_FOUND', '게임을 찾을 수 없습니다.')
-        const result = await api<GameDetail>(`/games/${gameId}?country=KR`, { token, signal: controller.signal })
+        if (!gameId) throw new ApiError(404, 'GAME_NOT_FOUND', '')
+        const query = country ? `?${new URLSearchParams({ country })}` : ''
+        const result = await api<GameDetail>(`/games/${gameId}${query}`, { token, signal: controller.signal })
         if (!controller.signal.aborted) setGame(result)
       } catch (caught) {
         if (controller.signal.aborted) return
-        const failure = toApiError(caught, '게임 정보를 불러오지 못했습니다.')
+        const failure = toApiError(caught, '')
         if (token && isAuthFailure(failure)) onAuthFailure(failure)
         else setError(failure)
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }
     void load()
     return () => controller.abort()
-  }, [gameId, retry, token, onAuthFailure])
+  }, [gameId, country, ready, retry, token, onAuthFailure])
 
   const cover = trustedThumbnail(game?.coverUrl)
+  const title = game ? localizedGameName(game, locale) : ''
   const hasMetadata = game?.metadataSource === 'IGDB' || game?.metadataSource === 'STEAM'
   const officialLink = safeHttpsLink(game?.officialUrl)
   const storeLink = game && Number.isInteger(game.steamAppId) && game.steamAppId > 0 && game.steamAppId <= 4294967295
     ? `https://store.steampowered.com/app/${game.steamAppId}/` : null
   return <main className="news-layout game-detail-layout">
-    <a href="#/articles" className="back-to-list">← 글 목록으로</a>
-    <a href="#/games" className="text-button">게임 둘러보기</a>
-    {loading && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />게임 정보를 불러오는 중입니다…</p>}
-    {error && <section className="news-state">
-      <h1>{error.status === 404 ? '게임을 찾을 수 없습니다' : '게임 정보를 불러오지 못했습니다'}</h1>
-      <p className="error" role="alert">{error.message}</p>
-      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>다시 시도</button>}
+    <a href="#/articles" className="back-to-list">{t('detailBackNews')}</a>
+    <a href="#/games" className="text-button">{t('browseGames')}</a>
+    {(!ready || loading) && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />{t('detailLoading')}</p>}
+    {ready && error && <section className="news-state">
+      <h1>{t(error.status === 404 ? 'detailMissingTitle' : 'detailErrorTitle')}</h1>
+      <p className="error" role="alert">{showError(error, 'detailError')}</p>
+      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('retryAction')}</button>}
     </section>}
-    {!loading && game && <>
+    {ready && !loading && game && <>
       <article className="game-detail-card">
         <header className="game-detail-header">
-          {cover && failedCover !== cover ? <img className="game-cover" src={cover} alt={`${game.name} 커버`} referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
-            : <div className="game-cover game-cover-placeholder" role="img" aria-label="게임 커버 이미지 없음"><span aria-hidden="true">G.</span><span>커버 정보 없음</span></div>}
-          <div className="game-detail-heading"><span className="eyebrow">게임 정보</span><h1>{game.name}</h1>
+          {cover && failedCover !== cover ? <img className="game-cover" src={cover} alt={t('detailCover', { name: title })} referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
+            : <div className="game-cover game-cover-placeholder" role="img" aria-label={t('detailCoverMissingLabel')}><span aria-hidden="true">G.</span><span>{t('detailCoverMissing')}</span></div>}
+          <div className="game-detail-heading"><span className="eyebrow">{t('detailLabel')}</span><h1>{title}</h1>
             <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
               onChange={bookmarked => setGame(current => current?.id === game.id ? { ...current, bookmarked } : current)} />
-            {!hasMetadata && (game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">아직 상세 게임 정보가 연결되지 않았습니다.</p>}
-            {!hasMetadata && game.syncStatus === 'FAILED' && <p className="notice">상세 게임 정보를 갱신하지 못했습니다. 현재 저장된 정보를 표시합니다.</p>}
+            {!hasMetadata && (game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">{t('detailMetadataPending')}</p>}
+            {!hasMetadata && game.syncStatus === 'FAILED' && <p className="notice">{t('detailMetadataFailed')}</p>}
             <div className="game-external-links">
-              {storeLink && <a className="filter-button" href={storeLink} target="_blank" rel="noopener noreferrer">Steam 스토어 ↗</a>}
-              {officialLink && <a className="filter-button" href={officialLink} target="_blank" rel="noopener noreferrer">공식 웹사이트 ↗</a>}
+              {storeLink && <a className="filter-button" href={storeLink} target="_blank" rel="noopener noreferrer">{t('detailSteam')}</a>}
+              {officialLink && <a className="filter-button" href={officialLink} target="_blank" rel="noopener noreferrer">{t('detailOfficial')}</a>}
             </div>
-            {game.syncedAt && Number.isFinite(Date.parse(game.syncedAt)) && <p className="game-updated">정보 갱신: <time dateTime={game.syncedAt}>{koreanDate(game.syncedAt)}</time> (한국 시간)</p>}
+            {game.syncedAt && Number.isFinite(Date.parse(game.syncedAt)) && <p className="game-updated">{t('detailUpdated')} <time dateTime={game.syncedAt}>{formatDateTime(game.syncedAt, true)}</time></p>}
           </div>
         </header>
         <dl className="game-metadata">
-          <div><dt>출시일</dt><dd>{game.releaseDate ? <time dateTime={game.releaseDate}>{game.releaseDate}</time> : '정보 없음'}</dd></div>
-          <div><dt>장르</dt><dd>{game.genres.length ? game.genres.map(genre => <span className="badge" key={genre}>{genre}</span>) : '정보 없음'}</dd></div>
-          <div><dt>플랫폼</dt><dd>{game.platforms.length ? game.platforms.map(platform => <span className="badge" key={platform}>{platform}</span>) : '정보 없음'}</dd></div>
+          <div><dt>{t('detailRelease')}</dt><dd>{game.releaseDate ? <time dateTime={game.releaseDate}>{formatDate(game.releaseDate)}</time> : t('infoMissing')}</dd></div>
+          <div><dt>{t('detailGenre')}</dt><dd>{game.genres.length ? game.genres.map(genre => <span className="badge" key={genre}>{genre}</span>) : t('infoMissing')}</dd></div>
+          <div><dt>{t('detailPlatform')}</dt><dd>{game.platforms.length ? game.platforms.map(platform => <span className="badge" key={platform}>{platform}</span>) : t('infoMissing')}</dd></div>
         </dl>
-        <section className="game-summary"><h2>게임 소개</h2><p>{game.summary?.trim() || '정보 없음'}</p></section>
+        <section className="game-summary"><h2>{t('detailSummary')}</h2><p>{game.summary?.trim() || t('infoMissing')}</p></section>
         <div className="game-companies">
-          <CompanyList title="개발사" companies={game.developers} />
-          <CompanyList title="배급사" companies={game.publishers} />
-          {game.supporting.length > 0 && <CompanyList title="제작 지원" companies={game.supporting} />}
+          <CompanyList title={t('detailDeveloper')} companies={game.developers} />
+          <CompanyList title={t('detailPublisher')} companies={game.publishers} />
+          {game.supporting.length > 0 && <CompanyList title={t('detailSupporting')} companies={game.supporting} />}
         </div>
       </article>
       <GamePriceCard key={game.id} gameId={game.id} data={game.price} />
       <section className="game-latest-news" aria-labelledby="game-latest-title">
-        <div className="list-summary"><h2 id="game-latest-title">최신 공개 뉴스</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>이 게임의 전체 뉴스 보기 →</a></div>
+        <div className="list-summary"><h2 id="game-latest-title">{t('detailLatest')}</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('detailAllNews')}</a></div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>
           <h3><a href={`#/articles/${article.id}?gameId=${game.id}`}>{article.title}</a></h3>
-          <p>{article.excerpt}</p><div><span>{article.source.name}</span><time dateTime={article.publishedAt}>{koreanDate(article.publishedAt)}</time></div>
-        </li>)}</ul> : <p className="news-state">아직 이 게임의 공개 뉴스가 없습니다.</p>}
+          <p>{article.excerpt}</p><div><span>{article.source.name}</span><time dateTime={article.publishedAt}>{formatDateTime(article.publishedAt)}</time></div>
+        </li>)}</ul> : <p className="news-state">{t('detailNoNews')}</p>}
       </section>
     </>}
   </main>

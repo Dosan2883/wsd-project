@@ -78,7 +78,7 @@ public class IgdbSyncService {
     private boolean needsSync(Game game, Instant now) {
         var status = game.getIgdbSyncStatus();
         Instant syncedAt = game.getIgdbSyncedAt();
-        return status == Game.IgdbSyncStatus.PENDING || status == Game.IgdbSyncStatus.FAILED || syncedAt == null
+        return game.getEnglishName() == null || status == Game.IgdbSyncStatus.PENDING || status == Game.IgdbSyncStatus.FAILED || syncedAt == null
             || Duration.between(syncedAt, now).toHours() >= properties.getStaleHours();
     }
 
@@ -151,7 +151,7 @@ public class IgdbSyncService {
             return false;
         }
         Instant now = Instant.now();
-        game.syncIgdb(metadata.igdbId(), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
+        game.syncIgdb(metadata.igdbId(), clean(metadata.englishName(), 150), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
             encodeNames(json, metadata.genres(), 500), encodeNames(json, metadata.platforms(), 500), safeUrl(metadata.officialUrl()), now);
 
         // 같은 회사가 여러 역할로 반환되면 하나의 관계 행에 역할을 합친다.

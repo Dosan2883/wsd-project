@@ -24,8 +24,8 @@ async function fillForm() {
   return actor
 }
 
-async function login() {
-  vi.mocked(fetch).mockResolvedValueOnce(response(session))
+async function login(activeSession = session) {
+  vi.mocked(fetch).mockResolvedValueOnce(response(activeSession))
   const actor = await fillForm()
   await actor.click(screen.getByRole('button', { name: '로그인' }))
   await screen.findByRole('heading', { name: '새로운 소식을 만나보세요' })
@@ -74,13 +74,13 @@ describe('authentication user flows', () => {
     expect(screen.getByRole('button', { name: '회원가입' })).toBeEnabled()
   })
 
-  it('shows the server denial on a directly visited admin page', async () => {
-    render(<App />); const actor = await login()
-    await actor.click(screen.getByRole('button', { name: '관리자 페이지' }))
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  it('관리자 권한 확인 요청이 거부되면 내 계정에 오류를 표시한다', async () => {
+    render(<App />)
+    const actor = await login({ ...session, user: { ...user, role: 'ADMIN' } })
     vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'FORBIDDEN', message: '이 페이지에 접근할 권한이 없습니다.' }, 403))
     await actor.click(screen.getByRole('button', { name: '관리자 권한 확인' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('접근할 권한이 없습니다')
+    expect(fetch).toHaveBeenLastCalledWith('/api/admin/access', expect.objectContaining({ headers: { Authorization: 'Bearer memory-only-token' } }))
   })
 
   it('returns to login on an expired token response', async () => {

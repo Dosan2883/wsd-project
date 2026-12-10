@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ArticleBrowser from './ArticleBrowser'
 import App from './App'
+import { LocaleProvider } from './i18n/LocaleContext'
 import { readSession, rememberSession } from './session'
 
 const game = { id: 1, name: 'Dota 2', steamAppId: 570 }
@@ -14,18 +15,20 @@ const session = { accessToken: 'test-token', tokenType: 'Bearer', expiresAt: new
 const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
 const expired = vi.fn()
 
+function responseFor(path: string) {
+  if (path === '/api/auth/login') return reply(session)
+  if (path === '/api/games') return reply([game])
+  if (path === '/api/articles/1') return reply(article)
+  if (path === '/api/articles/1/reactions') return reply({ likeCount: 0, liked: false })
+  if (path.startsWith('/api/articles/1/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
+  return reply(list)
+}
+
 beforeEach(() => {
   sessionStorage.clear()
   window.history.replaceState(null, '', '/#/articles')
   expired.mockReset()
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-    if (input === '/api/auth/login') return reply(session)
-    if (input === '/api/games') return reply([game])
-    if (input === '/api/articles/1') return reply(article)
-    if (input === '/api/articles/1/reactions') return reply({ likeCount: 0, liked: false })
-    if (input.startsWith('/api/articles/1/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
-    return reply(list)
-  }))
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => responseFor(input)))
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -55,7 +58,7 @@ describe('로그인 후 저장한 글 열람', () => {
     await actor.click(screen.getByRole('button', { name: '검색' }))
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('q=%ED%8C%A8%EC%B9%98+100%25'), expect.anything()))
     await actor.selectOptions(screen.getByLabelText('게임'), '1')
-    await waitFor(() => expect(fetch).toHaveBeenLastCalledWith('/api/games', expect.anything()))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/articles\?.*gameId=1/), expect.anything()))
     const articleCalls = vi.mocked(fetch).mock.calls.filter(([path]) => String(path).startsWith('/api/articles?'))
     const lastUrl = new URL(String(articleCalls.at(-1)![0]), 'http://localhost')
     expect(lastUrl.searchParams.get('page')).toBe('0')
@@ -86,7 +89,10 @@ describe('로그인 후 저장한 글 열람', () => {
   })
 
   it('빈목록과통신실패후재시도를안내한다', async () => {
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('연결 실패'))
+    vi.mocked(fetch).mockImplementation(async input => {
+      if (String(input).startsWith('/api/articles?')) throw new TypeError('연결 실패')
+      return responseFor(String(input))
+    })
     show(); const actor = userEvent.setup()
     expect(await screen.findByRole('alert')).toHaveTextContent('서버에 연결할 수 없습니다')
     vi.mocked(fetch).mockImplementation(async input => reply(String(input) === '/api/games' ? [game] : { ...list, items: [], totalElements: 0, totalPages: 0 }))
@@ -96,7 +102,9 @@ describe('로그인 후 저장한 글 열람', () => {
 
   it('숨김또는없는글의상세주소에오류와목록링크를보여준다', async () => {
     window.history.replaceState(null, '', '/#/articles/9?gameId=1&page=2&q=Dota')
-    vi.mocked(fetch).mockResolvedValueOnce(reply({ code: 'ARTICLE_NOT_FOUND', message: '글을 찾을 수 없거나 공개되지 않은 글입니다.' }, 404))
+    vi.mocked(fetch).mockImplementation(async input => String(input) === '/api/articles/9'
+      ? reply({ code: 'ARTICLE_NOT_FOUND', message: '글을 찾을 수 없거나 공개되지 않은 글입니다.' }, 404)
+      : responseFor(String(input)))
     show()
     expect(await screen.findByRole('alert')).toHaveTextContent('공개되지 않은 글')
     expect(screen.getByRole('heading', { name: '글을 볼 수 없습니다' })).toBeInTheDocument()
@@ -106,21 +114,27 @@ describe('로그인 후 저장한 글 열람', () => {
   })
 
   it('만료된인증이면다시로그인하도록요청한다', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(reply({ code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.' }, 401))
+    vi.mocked(fetch).mockImplementation(async input => String(input).startsWith('/api/articles?')
+      ? reply({ code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.' }, 401)
+      : responseFor(String(input)))
     show()
     await waitFor(() => expect(expired).toHaveBeenCalledWith(expect.objectContaining({ message: '다시 로그인해 주세요.', status: 401 })))
   })
 
   it('상세의위험한외부주소를링크로만들지않는다', async () => {
     window.history.replaceState(null, '', '/#/articles/1')
-    vi.mocked(fetch).mockResolvedValueOnce(reply({ ...article, originalUrl: 'javascript:alert(1)' }))
+    vi.mocked(fetch).mockImplementation(async input => String(input) === '/api/articles/1'
+      ? reply({ ...article, originalUrl: 'javascript:alert(1)' })
+      : responseFor(String(input)))
     show(); await screen.findByRole('heading', { name: article.title })
     expect(screen.queryByRole('link', { name: /원문 보기/ })).not.toBeInTheDocument()
   })
 
   it('화면을나간뒤도착한글응답을반영하지않는다', async () => {
     let resolve!: (value: Response) => void
-    vi.mocked(fetch).mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    vi.mocked(fetch).mockImplementation(async input => String(input) === '/api/articles/1'
+      ? new Promise(done => { resolve = done })
+      : responseFor(String(input)))
     window.history.replaceState(null, '', '/#/articles/1')
     const view = show(); view.unmount()
     await act(async () => resolve(reply(article)))
@@ -139,7 +153,7 @@ describe('로그인 후 저장한 글 열람', () => {
 })
 
 describe('비회원 뉴스 열람', () => {
-  it('Steam 상점에서 게임을 선택하면 먼저 기사를 수집하고 새 게임으로 드롭다운을 갱신한다', async () => {
+  it('Steam 게임을 선택하고 백그라운드 수집 뒤 같은 주소에서 등록된 게임의 뉴스를 조회한다', async () => {
     const terraria = { id: 2, name: 'Terraria', steamAppId: 105600 }
     const fresh = { ...summary, game: terraria, title: 'Terraria 업데이트' }
     let registered = false
@@ -154,8 +168,9 @@ describe('비회원 뉴스 열람', () => {
         })
       }
       if (String(input).includes('steamAppId=105600')) {
+        const cached = registered
         registered = true
-        return reply({ ...list, items: [fresh] })
+        return reply(cached ? { ...list, items: [fresh] } : { ...list, items: [], totalElements: 0, totalPages: 0 })
       }
       return reply(String(input).includes('gameId=2') ? { ...list, items: [fresh] } : list)
     })
@@ -168,17 +183,19 @@ describe('비회원 뉴스 열람', () => {
     await actor.click(await screen.findByRole('button', { name: '다음 게임' }))
     expect(fetch).toHaveBeenCalledWith('/api/games/steam?q=Terraria&page=1', expect.objectContaining({ headers: {} }))
     await actor.click(await screen.findByRole('button', { name: 'Terraria' }))
-    expect(await screen.findByRole('link', { name: fresh.title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '이 게임의 뉴스가 아직 없습니다' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/articles?page=0&size=10&q=&steamAppId=105600&gameName=Terraria', expect.anything())
+    expect(screen.getByLabelText('게임')).toHaveDisplayValue('Terraria')
+    expect(screen.getByLabelText('게임')).toHaveValue('steam-105600')
+    view.unmount()
+    render(<App />)
+    expect(await screen.findByRole('link', { name: fresh.title })).toBeInTheDocument()
     expect(screen.getByLabelText('게임')).toHaveValue('2')
     await actor.selectOptions(screen.getByLabelText('게임'), '1')
     await screen.findByRole('link', { name: summary.title })
     await actor.selectOptions(screen.getByLabelText('게임'), '2')
     await screen.findByRole('link', { name: fresh.title })
     expect(fetch).toHaveBeenCalledWith('/api/articles?page=0&size=10&q=&gameId=2', expect.anything())
-    view.unmount()
-    render(<App />)
-    expect(await screen.findByRole('link', { name: fresh.title })).toBeInTheDocument()
     expect(screen.getByLabelText('게임')).toHaveDisplayValue('Terraria')
   })
 
@@ -192,6 +209,23 @@ describe('비회원 뉴스 열람', () => {
     expect(fetch).toHaveBeenCalledWith('/api/articles?page=0&size=10&q=', expect.objectContaining({ headers: {} }))
     expect(fetch).toHaveBeenCalledWith('/api/games', expect.objectContaining({ headers: {} }))
     expect(fetch).toHaveBeenCalledWith('/api/articles/1', expect.objectContaining({ headers: {} }))
+  })
+
+  it('언어를 바꾸면 기사 날짜와 조작 문구가 바뀌고 Steam 원문은 유지된다', async () => {
+    window.history.replaceState(null, '', '/#/articles/1')
+    sessionStorage.setItem('gamelog.locale', 'ko')
+    render(<LocaleProvider><App /></LocaleProvider>)
+    const originalBody = await screen.findByText(/저장한 본문/)
+    expect(screen.getByText(/12:00 \(한국 시간\)/)).toHaveAttribute('dateTime', article.publishedAt)
+    const calls = vi.mocked(fetch).mock.calls.length
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '표시 언어' }), 'en')
+
+    expect(screen.getByRole('heading', { name: article.title })).toBeInTheDocument()
+    expect(screen.getByText(/저장한 본문/)).toBe(originalBody)
+    expect(screen.getByText(/3:00 AM \(UTC\)/)).toHaveAttribute('dateTime', article.publishedAt)
+    expect(screen.getByRole('link', { name: 'View original ↗' })).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(calls)
   })
 
   it('검색·게임·페이지를 주소에서 복원하고 만료된 인증으로 상세 주소를 잃지 않는다', async () => {
@@ -228,9 +262,7 @@ describe('Steam BBCode 상세 본문', () => {
     vi.mocked(fetch).mockImplementation(async input => {
       if (input === '/api/articles/1') return reply({ ...article, body: '호환용 평문 본문', bodyFormat: 'STEAM_BBCODE',
         bodyBbcode: `[h1]패치 안내[/h1][b]서식 본문[/b][img]${image}[/img]`, thumbnailUrl: image, ...extra })
-      if (String(input).includes('/comments')) return reply({ ...list, items: [], totalElements: 0, totalPages: 0 })
-      if (String(input).endsWith('/reactions')) return reply({ likeCount: 0, liked: false })
-      return reply(list)
+      return responseFor(String(input))
     })
     return show()
   }
@@ -242,7 +274,7 @@ describe('Steam BBCode 상세 본문', () => {
     expect(screen.queryByText('호환용 평문 본문')).not.toBeInTheDocument()
     expect(view.container.querySelector('.detail-thumbnail')).toBeNull()
     expect(view.container.querySelectorAll(`img[src="${image}"]`)).toHaveLength(1)
-    expect(screen.getByRole('button', { name: '좋아요 0' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '좋아요 0' })).toBeInTheDocument()
   })
 
   it('기존 PLAIN 기사와 BBCode가 없는 기사는 평문으로 폴백한다', async () => {

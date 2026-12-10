@@ -15,7 +15,8 @@ public class SteamStoreController {
 
     @GetMapping("/api/games/steam")
     SteamStoreSearch.StorePage search(@RequestParam(defaultValue = "") @Size(max = 100) String q,
-                                     @RequestParam(defaultValue = "0") @Min(0) @Max(100000) int page) {
-        return store.search(q, page);
+                                     @RequestParam(defaultValue = "0") @Min(0) @Max(100000) int page,
+                                     @RequestParam(defaultValue = "ko") String language) {
+        return store.search(q, page, language);
     }
 }

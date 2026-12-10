@@ -1,6 +1,7 @@
 import type { PageResponse } from './api'
+import type { Locale } from './i18n/types'
 
-export type Game = { id: number; name: string; steamAppId: number }
+export type Game = { id: number; name: string; englishName?: string | null; steamAppId: number }
 export type ArticleSummary = {
   id: number; title: string; excerpt: string; game: Game | null
   source: { code: string; name: string }; publishedAt: string; demo: boolean; thumbnailUrl?: string | null
@@ -11,8 +12,8 @@ export type ArticleDetail = Omit<ArticleSummary, 'excerpt'> & {
 }
 export type ArticlePage = PageResponse<ArticleSummary>
 
-export function koreanDate(value: string) {
-  return new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short', hour12: false })
+export function localizedGameName(game: Pick<Game, 'name' | 'englishName'>, locale: Locale) {
+  return locale === 'en' && game.englishName?.trim() ? game.englishName : game.name
 }
 
 export function trustedThumbnail(value?: string | null) {

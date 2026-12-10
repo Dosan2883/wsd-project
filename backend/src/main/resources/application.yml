@@ -47,7 +47,7 @@ integration:
     enabled: ${ITAD_ENABLED:false}
     api-key: ${ITAD_API_KEY:}
     default-country: ${ITAD_COUNTRY:KR}
-    allowed-countries: [KR, US]
+    allowed-countries: ${ITAD_ALLOWED_COUNTRIES:KR,US,JP,GB,DE,CA,AU}
     timeout-ms: 10000
     max-retries: 2
     cache-ttl-minutes: 360

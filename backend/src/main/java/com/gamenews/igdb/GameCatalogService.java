@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class GameCatalogService {
-    public record Item(long id, String name, long steamAppId, String coverUrl, List<String> genres,
+    public record Item(long id, String name, String englishName, long steamAppId, String coverUrl, List<String> genres,
                        LocalDate releaseDate, Game.MetadataSource metadataSource, long publishedArticleCount,
                        ItadPriceService.PriceView price, boolean bookmarked) {}
     public record CatalogPage(List<Item> items, int page, int size, long totalElements, int totalPages) {}
@@ -58,7 +58,7 @@ public class GameCatalogService {
                 counts.put(count.getGameId(), count.getArticleCount());
             }
         }
-        var items = result.getContent().stream().map(game -> new Item(game.getId(), game.getName(), game.getSteamAppId(),
+        var items = result.getContent().stream().map(game -> new Item(game.getId(), game.getName(), game.getEnglishName(), game.getSteamAppId(),
             GameMetadataFormatter.coverUrl(game.getCoverImageId(), game.getHeaderImageUrl()),
             GameMetadataFormatter.names(json, game.getGenres()), game.getReleaseDate(), game.getMetadataSource(),
             counts.getOrDefault(game.getId(), 0L), priceViews.get(game.getId()), saved.contains(game.getId()))).toList();

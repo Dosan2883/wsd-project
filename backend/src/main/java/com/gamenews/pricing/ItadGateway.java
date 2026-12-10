@@ -17,6 +17,10 @@ public interface ItadGateway {
 
     Map<String, PriceResult> overview(List<String> itadIds, String country);
 
+    Map<Long, String> lookupSteamIds(List<Long> appIds, int timeoutMs);
+
+    Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs);
+
     static String normalizeId(String value) {
         if (value == null || value.length() != 36) return null;
         try {

@@ -12,8 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class ArticleService {
-    public record GameView(Long id, String name, Long steamAppId) {
-        static GameView from(Game game) { return game == null ? null : new GameView(game.getId(), game.getName(), game.getSteamAppId()); }
+    public record GameView(Long id, String name, Long steamAppId, String englishName) {
+        static GameView from(Game game) {
+            return game == null ? null : new GameView(game.getId(), game.getName(), game.getSteamAppId(), game.getEnglishName());
+        }
     }
     public record SourceView(String code, String name) {}
     public record Summary(Long id, String title, String excerpt, GameView game, SourceView source, Instant publishedAt, boolean demo, String thumbnailUrl) {}

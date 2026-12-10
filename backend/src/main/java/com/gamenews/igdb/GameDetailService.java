@@ -9,13 +9,11 @@ import java.time.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
 public class GameDetailService {
     public record CompanyView(String name, String websiteUrl) {}
-    public record Detail(long id, String name, long steamAppId, Long igdbId, String summary, LocalDate releaseDate,
+    public record Detail(long id, String name, String englishName, long steamAppId, Long igdbId, String summary, LocalDate releaseDate,
                          String coverUrl, List<String> genres, List<String> platforms, String officialUrl,
                          Game.IgdbSyncStatus syncStatus, Game.MetadataSource metadataSource, Instant syncedAt, List<CompanyView> developers,
                          List<CompanyView> publishers, List<CompanyView> supporting, List<ArticleService.Summary> latestNews,
@@ -56,7 +54,7 @@ public class GameDetailService {
         Instant syncedAt = game.getMetadataSource() == Game.MetadataSource.STEAM ? game.getSteamMetadataSyncedAt() : game.getIgdbSyncedAt();
         // 컨트롤러의 Steam 수집 경로를 거치지 않고 DB의 공개 기사만 조회한다.
         var latest = articles.list(0, 5, id, null, "").items();
-        return new Detail(id, game.getName(), game.getSteamAppId(), game.getIgdbId(), game.getSummary(), game.getReleaseDate(),
+        return new Detail(id, game.getName(), game.getEnglishName(), game.getSteamAppId(), game.getIgdbId(), game.getSummary(), game.getReleaseDate(),
             cover, GameMetadataFormatter.names(json, game.getGenres()), GameMetadataFormatter.names(json, game.getPlatforms()), IgdbSyncService.safeUrl(game.getOfficialUrl()),
             game.getIgdbSyncStatus(), game.getMetadataSource(), syncedAt,
             companies(developers, game.getSteamDevelopersJson()), companies(publishers, game.getSteamPublishersJson()), supporting, latest,
