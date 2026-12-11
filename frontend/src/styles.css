@@ -88,10 +88,6 @@ button:focus-visible,a:focus-visible {
   color: #798079;
 }
 
-.header>.text-button {
-  margin-left: auto;
-}
-
 .layout {
   display: grid;
   grid-template-columns: 1.1fr 1fr;

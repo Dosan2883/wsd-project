@@ -21,24 +21,7 @@ public class ArticleStore {
                         @NotBlank @Size(max = 600) String excerpt,
                         @Size(max = 2048) String thumbnailUrl,
                         @Size(max = 200000) String bodyBbcode,
-                        @NotNull Article.BodyFormat bodyFormat) {
-        public Draft(Long sourceId, Long gameId, String externalId, String title, String body,
-                     String originalUrl, Instant publishedAt, boolean ignoredDemo, String excerpt, String thumbnailUrl,
-                     String bodyBbcode, Article.BodyFormat bodyFormat) {
-            this(sourceId, gameId, externalId, title, body, originalUrl, publishedAt, excerpt, thumbnailUrl,
-                bodyBbcode, bodyFormat);
-        }
-        public Draft(Long sourceId, Long gameId, String externalId, String title, String body,
-                     String originalUrl, Instant publishedAt, boolean ignoredDemo, String excerpt, String thumbnailUrl) {
-            this(sourceId, gameId, externalId, title, body, originalUrl, publishedAt, excerpt, thumbnailUrl,
-                null, Article.BodyFormat.PLAIN);
-        }
-        public Draft(Long sourceId, Long gameId, String externalId, String title, String body,
-                     String originalUrl, Instant publishedAt, boolean ignoredDemo) {
-            this(sourceId, gameId, externalId, title, body, originalUrl, publishedAt, TextExcerpt.of(body), null,
-                null, Article.BodyFormat.PLAIN);
-        }
-    }
+                        @NotNull Article.BodyFormat bodyFormat) {}
     public record Stored(Long id, boolean created) {}
 
     private final ArticleRepository articles;

@@ -13,7 +13,7 @@ public class SteamProperties {
     @Min(100) @Max(30000) private int timeoutMs = 10000;
     @Min(0) @Max(2) private int maxRetries = 2;
     @Min(1000) private long intervalMs = 1800000;
-    @Min(0) private long initialDelayMs = 10000;
+    @Min(0) private long initialDelayMs = 1800000;
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean value) { enabled = value; }
     public boolean isSchedulingEnabled() { return schedulingEnabled; }

@@ -1,4 +1,4 @@
-export type TextNode = { type: 'text'; text: string }
+type TextNode = { type: 'text'; text: string }
 export type ImageNode = { type: 'image'; src: string; alt?: string }
 export type BbNode = TextNode
   | { type: 'br' }
@@ -368,16 +368,4 @@ export function parseSteamBbcode(bbcode: string): BbNode[] {
 export function containsSteamImage(bbcode: string, url?: string | null): boolean {
   const expected = trustedSteamMedia(url)
   return Boolean(expected && imagesIn(parseSteamBbcode(bbcode)).some(image => image.src === expected))
-}
-
-/** URL과 미디어 속성을 건드리지 않고 AST 텍스트 노드만 새 구조로 매핑한다. */
-export function mapTextNodes(nodes: BbNode[], mapper: (text: string) => string): BbNode[] {
-  return nodes.map(node => {
-    if (node.type === 'text') return { ...node, text: mapper(node.text) }
-    if ('children' in node) return { ...node, children: mapTextNodes(node.children, mapper) }
-    if (node.type === 'list') return { ...node, items: node.items.map(item => mapTextNodes(item, mapper)) }
-    if (node.type === 'table') return { ...node, rows: node.rows.map(row => ({ ...row, cells: row.cells.map(cell => mapTextNodes(cell, mapper)) })) }
-    if (node.type === 'carousel') return { ...node, images: node.images.map(image => ({ ...image })) }
-    return { ...node }
-  })
 }

@@ -33,8 +33,6 @@ public class Article {
     private Instant createdAt;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 12)
     private Status status;
-    @Column(name = "is_demo", nullable = false)
-    private boolean demo;
     @Column(nullable = false, length = 600)
     private String excerpt;
     @Column(name = "thumbnail_url", length = 2048)
@@ -53,7 +51,6 @@ public class Article {
         this.publishedAt = draft.publishedAt();
         this.createdAt = Instant.now();
         this.status = Status.PUBLISHED;
-        this.demo = false;
         this.excerpt = draft.excerpt();
         this.thumbnailUrl = draft.thumbnailUrl();
         if (draft.bodyFormat() == BodyFormat.STEAM_BBCODE) updateBbcode(draft.bodyBbcode());
@@ -70,7 +67,6 @@ public class Article {
     public Instant getPublishedAt() { return publishedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Status getStatus() { return status; }
-    public boolean isDemo() { return demo; }
     public String getExcerpt() { return excerpt; }
     public String getThumbnailUrl() { return thumbnailUrl; }
     public long getVersion() { return version; }

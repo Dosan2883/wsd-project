@@ -9,12 +9,7 @@ public interface IgdbGateway {
                        boolean developer, boolean publisher, boolean supporting) {}
     record Metadata(long igdbId, String summary, LocalDate releaseDate, String coverImageId,
                     List<String> genres, List<String> platforms, String officialUrl, List<CompanyData> companies,
-                    String englishName) {
-        public Metadata(long igdbId, String summary, LocalDate releaseDate, String coverImageId,
-                        List<String> genres, List<String> platforms, String officialUrl, List<CompanyData> companies) {
-            this(igdbId, summary, releaseDate, coverImageId, genres, platforms, officialUrl, companies, null);
-        }
-    }
+                    String englishName) {}
 
     boolean available();
     // 결과에 없는 Steam AppID는 정확한 외부 매핑을 확인하지 못한 게임이다.

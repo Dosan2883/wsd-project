@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  containsSteamImage, mapTextNodes, parseSteamBbcode, parseYoutubeId, safeHttpsOrHttpLink, trustedSteamMedia,
+  containsSteamImage, parseSteamBbcode, parseYoutubeId, safeHttpsOrHttpLink, trustedSteamMedia,
 } from './steamBbcode'
 import type { BbNode } from './steamBbcode'
 
@@ -190,14 +190,4 @@ describe('Steam BBCode AST 파서', () => {
     expect(containsSteamImage(`[noparse][img]${image}[/img][/noparse]`, image)).toBe(false)
   })
 
-  it('텍스트 노드 매핑은 원본 AST와 링크·미디어 주소를 변경하지 않는다', () => {
-    const nodes = parseSteamBbcode(`[list][*][url=https://example.com/]링크[/url][img]${image}[/img][/list]`)
-    const mapped = mapTextNodes(nodes, value => `번역 ${value}`)
-    expect(mapped).toEqual([{ type: 'list', ordered: false, items: [[
-      { type: 'link', href: 'https://example.com/', children: [text('번역 링크')] }, { type: 'image', src: image },
-    ]] }])
-    expect(nodes).toEqual([{ type: 'list', ordered: false, items: [[
-      { type: 'link', href: 'https://example.com/', children: [text('링크')] }, { type: 'image', src: image },
-    ]] }])
-  })
 })

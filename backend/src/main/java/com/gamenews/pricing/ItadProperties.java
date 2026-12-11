@@ -25,8 +25,6 @@ public class ItadProperties {
     @Min(1) private long cacheTtlMinutes = 360;
     @Min(1) private long maxStaleHours = 72;
     private boolean schedulingEnabled = true;
-    @Min(1000) private long intervalMs = 21600000;
-    @Min(0) private long initialDelayMs = 21600000;
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean value) { enabled = value; }
@@ -42,10 +40,6 @@ public class ItadProperties {
     public void setMaxStaleHours(long value) { maxStaleHours = value; }
     public boolean isSchedulingEnabled() { return schedulingEnabled; }
     public void setSchedulingEnabled(boolean value) { schedulingEnabled = value; }
-    public long getIntervalMs() { return intervalMs; }
-    public void setIntervalMs(long value) { intervalMs = value; }
-    public long getInitialDelayMs() { return initialDelayMs; }
-    public void setInitialDelayMs(long value) { initialDelayMs = value; }
 
     public String getDefaultCountry() {
         return allowedCountries.contains(defaultCountry) ? defaultCountry : allowedCountries.getFirst();

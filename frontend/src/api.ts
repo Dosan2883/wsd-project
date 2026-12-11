@@ -14,7 +14,7 @@ export function isAuthFailure(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.code === 'ACCOUNT_SUSPENDED')
 }
 
-export function getErrorMessage(error: unknown, fallback: string): string {
+function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() ? error.message : fallback
 }
 
