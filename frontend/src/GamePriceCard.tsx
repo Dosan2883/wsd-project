@@ -5,6 +5,19 @@ import { useLocale } from './i18n/LocaleContext'
 import type { Translate } from './i18n/types'
 import { useRegion } from './RegionContext'
 
+type StoreOffer = {
+  shopId: number
+  shopName: string
+  currentPrice: number
+  regularPrice: number
+  currency: string
+  discountPercent: number
+  voucher: string | null
+  drm: string[]
+  expiryAt: string | null
+  dealUrl: string
+}
+
 export type GamePrice = {
   gameId: number
   country: string
@@ -20,6 +33,8 @@ export type GamePrice = {
   fetchedAt: string | null
   stale: boolean
   enabled: boolean
+  offerCount?: number
+  offers?: StoreOffer[]
 }
 
 function priceMessage(price: GamePrice | null | undefined, t: Translate) {
@@ -38,7 +53,8 @@ export function cachedPriceNeedsRefresh(price: GamePrice) {
   return price.enabled && (price.status === 'UNMAPPED' || price.status === 'FAILED' || price.status === 'EXPIRED')
 }
 
-function formatPrices(price: GamePrice, formatCurrency: (amount: number, currency: string) => string) {
+function formatPrices(price: Pick<GamePrice, 'currentPrice' | 'regularPrice' | 'currency'>,
+                      formatCurrency: (amount: number, currency: string) => string) {
   if (price.currentPrice === null || !Number.isFinite(price.currentPrice) || price.currentPrice < 0 || !price.currency
     || !/^[A-Z]{3}$/.test(price.currency)) return null
 
@@ -53,12 +69,58 @@ function formatPrices(price: GamePrice, formatCurrency: (amount: number, currenc
 export function GamePriceSummary({ price }: { price: GamePrice }) {
   const { t, formatCurrency, formatNumber } = useLocale()
   const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
+  const otherShops = (price.offerCount ?? 0) - 1
   return <div className="game-price-summary">{amounts ? <>
     <strong>{amounts.free ? t('priceFree') : amounts.current}</strong>
     {(price.discountPercent ?? 0) > 0 && <span className="badge">-{formatNumber(price.discountPercent!)}%</span>}
     {price.shopName && <span>{price.shopName}</span>}
+    {otherShops > 0 && <span>{t(otherShops === 1 ? 'offerOneMoreShop' : 'offerMoreShops', { count: formatNumber(otherShops) })}</span>}
     {price.stale && <span>{t('priceStale')}</span>}
   </> : <span>{priceMessage(price, t)}</span>}</div>
+}
+
+function StoreOffers({ offers }: { offers: StoreOffer[] }) {
+  const { t, formatCurrency, formatDateTime, formatNumber } = useLocale()
+  const heading = useId()
+  const sameCurrency = offers.every(offer => offer.currency === offers[0].currency)
+
+  return <section className="game-store-prices" aria-labelledby={heading}>
+    <h3 id={heading}>{t('offerHeading')}</h3>
+    <p className="field-help">{t('offerPurchaseHint')}</p>
+    <div className="game-store-scroll" role="region" aria-labelledby={heading} tabIndex={0}>
+      <table aria-labelledby={heading}>
+        <thead><tr>
+          <th scope="col">{t('priceShop')}</th><th scope="col">{t('offerCurrent')}</th>
+          <th scope="col">{t('priceRegular')}</th><th scope="col">{t('offerDiscount')}</th>
+          <th scope="col">{t('offerPurchase')}</th>
+        </tr></thead>
+        <tbody>{offers.map((offer, index) => {
+          const prices = formatPrices(offer, formatCurrency)
+          if (!prices) return null
+          const deal = safeHttpsLink(offer.dealUrl)
+          const endsAt = formatDateTime(offer.expiryAt, true)
+          return <tr key={offer.shopId}>
+            <th scope="row">
+              <strong>{offer.shopName}</strong>
+              <div className="game-store-badges">
+                {index === 0 && sameCurrency && <span className="badge">{t('offerLowest')}</span>}
+                {offer.drm.map(drm => <span className="badge" key={drm}>{drm}</span>)}
+              </div>
+            </th>
+            <td>{prices.free ? t('priceFree') : prices.current}</td>
+            <td>{prices.regular}</td>
+            <td>{formatNumber(offer.discountPercent)}%</td>
+            <td>
+              {deal && <a className="text-button" href={offer.dealUrl} target="_blank" rel="noopener noreferrer"
+                aria-label={t('offerVisitShop', { shop: offer.shopName })}>{t('priceShopLink')}</a>}
+              {offer.voucher && <p className="field-help">{t('offerVoucher')} <code>{offer.voucher}</code></p>}
+              {endsAt && <p className="field-help">{t('offerEnds')} <time dateTime={offer.expiryAt ?? undefined}>{endsAt}</time></p>}
+            </td>
+          </tr>
+        })}</tbody>
+      </table>
+    </div>
+  </section>
 }
 
 export default function GamePriceCard({ gameId, data }: { gameId: number; data?: GamePrice }) {
@@ -110,6 +172,7 @@ export default function GamePriceCard({ gameId, data }: { gameId: number; data?:
         {updatedAt && <div><dt>{t('priceUpdated')}</dt><dd><time dateTime={price.fetchedAt ?? undefined}>{updatedAt}</time></dd></div>}
       </dl>
       {price.stale && <p className="notice">{t('priceStaleNotice')}</p>}
+      {price.offers && price.offers.length > 0 && <StoreOffers offers={price.offers} />}
     </> : <p className="game-price-message" aria-live="polite">{error && !data ? showError(error, 'priceError') : priceMessage(price, t)}</p>}
   </section>
 }

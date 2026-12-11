@@ -1,6 +1,7 @@
 package com.gamenews.articles;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Collection;
 import java.util.Optional;
@@ -17,6 +18,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     boolean existsByIdAndStatus(long id, Article.Status status);
     long countByStatus(Article.Status status);
+    long countByGameIdAndStatus(Long gameId, Article.Status status);
+
+    @Query("select min(a.publishedAt) from Article a where a.game.id = :gameId")
+    Optional<Instant> findOldestPublishedAtByGameId(@Param("gameId") long gameId);
 
     @Query("select count(a) from Article a where a.status = :status and a.game.steamAppId = :steamAppId")
     long countByStatusAndSteamAppId(@Param("status") Article.Status status, @Param("steamAppId") long steamAppId);

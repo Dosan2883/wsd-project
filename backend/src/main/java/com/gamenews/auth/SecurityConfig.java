@@ -78,6 +78,7 @@ public class SecurityConfig {
                     "/api/articles/{id}/reactions", "/api/games", "/api/games/steam", "/api/games/catalog", "/api/games/{id}",
                     "/api/games/{id}/prices", "/api/prices/countries", "/api/system/sync-status").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/games/{id}/news/archive").authenticated()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(entryPoint)
                 .accessDeniedHandler((request, response, error) -> ApiErrors.write(mapper, response, 403, "FORBIDDEN", "이 페이지에 접근할 권한이 없습니다.")))

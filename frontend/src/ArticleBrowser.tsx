@@ -13,6 +13,7 @@ import { containsSteamImage } from './steamBbcode'
 import type { SteamGame } from './SteamGamePicker'
 import { useHashChange } from './useHashChange'
 import Pagination from './Pagination'
+import ArticleArchiveControls from './ArticleArchiveControls'
 
 function readRoute() {
   const url = new URL(window.location.hash.slice(1) || '/articles', window.location.origin)
@@ -133,6 +134,8 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const selectedGameDetail = steamGame ?? games.find(game => String(game.id) === route.gameId)
   const searched = Boolean(route.q || route.gameId || route.steamAppId || route.onlyBookmarkedGames)
   const pageMissing = list && list.totalPages > 0 && list.page >= list.totalPages
+  const archiveEligible = Boolean(route.gameId || route.steamAppId) && !route.q.trim() && !route.onlyBookmarkedGames
+  const lastPage = list && !pageMissing && list.totalPages > 0 && list.page + 1 >= list.totalPages
   return <main className="news-layout">
     <div className="news-heading"><div><span className="eyebrow">{t('gameNews')}</span><h1>{t(route.id ? 'articleDetailHeading' : 'articleListHeading')}</h1><p>{t('articleIntro')}</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
     {!route.id && !route.invalid && <form className="news-filters" onSubmit={search} role="search">
@@ -173,6 +176,13 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
       </article>)}</div>}
       {!pageMissing && list.totalPages > 1 && <Pagination page={list.page} totalPages={list.totalPages}
         label={t('articlePagination')} hrefForPage={page => listUrl(page)} />}
+      {lastPage && (archiveEligible ? list.archiveGameId && <ArticleArchiveControls
+        key={`${list.archiveGameId}:${route.search}:${Boolean(token)}`} gameId={list.archiveGameId}
+        canLoad={Boolean(list.canLoadOlder)} exhausted={Boolean(list.archiveExhausted)} token={token} onAuthFailure={onSessionExpired}
+        onLoaded={total => {
+          if ((list.page + 1) * list.size < total) window.location.hash = listUrl(list.page + 1)
+          else setRetry(value => value + 1)
+        }} /> : <div className="article-archive"><p>{t('archiveGameFilterHint')}</p></div>)}
     </>}
     {!loading && detail && <>
       <a href={listUrl(route.page)} className="back-to-list">{t('articleBackToList')}</a>

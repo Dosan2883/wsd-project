@@ -54,7 +54,17 @@ public class ArticleController {
             long requestedCount = ((long) page + 1) * size;
             scheduleCollection(targetAppId, gameName, requestedCount);
         }
+        if (targetAppId != null) {
+            return service.withArchiveInfo(result, gameId, steamAppId,
+                !onlyBookmarkedGames && q.isBlank() && ingestion.isArchiveEnabled());
+        }
         return result;
+    }
+
+    @PostMapping("/games/{id}/news/archive")
+    SteamIngestionService.ArchiveResult loadOlder(@PathVariable @Positive long id,
+                                                 @RequestParam(defaultValue = "20") @Min(1) @Max(50) int count) {
+        return ingestion.collectOlderForGame(id, count);
     }
 
     private void scheduleCollection(long steamAppId, String gameName, long requestedCount) {

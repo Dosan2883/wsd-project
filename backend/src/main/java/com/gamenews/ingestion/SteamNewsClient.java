@@ -48,6 +48,10 @@ public class SteamNewsClient implements SteamGateway {
         return fetch(appId, properties.getCount(), null, Math.min(properties.getTimeoutMs(), 5000), 0);
     }
 
+    @Override public List<JsonNode> fetchArchive(long appId, int count, Long endDateEpochSeconds) {
+        return fetch(appId, count, endDateEpochSeconds, Math.min(properties.getTimeoutMs(), 5000), 0);
+    }
+
     private List<JsonNode> fetch(long appId, int count, Long endDateEpochSeconds, int timeoutMs, int maxRetries) {
         if (count < 1 || count > MAX_NEWS_COUNT) {
             throw new IllegalArgumentException("Steam 뉴스 요청 건수는 1~100건이어야 합니다.");

@@ -1,7 +1,11 @@
 package com.gamenews.pricing;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.GameRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -11,31 +15,36 @@ import org.springframework.transaction.annotation.Transactional;
 public class ItadPriceStore {
     private final GameRepository games;
     private final GamePriceSnapshotRepository snapshots;
+    private final GameStorePriceRepository storePrices;
     private final ItadSyncLease lease;
+    private final ObjectMapper json;
 
-    public ItadPriceStore(GameRepository games, GamePriceSnapshotRepository snapshots, ItadSyncLease lease) {
+    public ItadPriceStore(GameRepository games, GamePriceSnapshotRepository snapshots, ItadSyncLease lease,
+                          GameStorePriceRepository storePrices, ObjectMapper json) {
         this.games = games;
         this.snapshots = snapshots;
         this.lease = lease;
+        this.storePrices = storePrices;
+        this.json = json;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public GamePriceSnapshot.Status save(Long gameId, String expectedItadId, String mappedItadId, String country,
-                                         GamePriceSnapshot.Status status, ItadGateway.Quote quote, Instant now,
+                                         GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
                                          Instant expiresAt, String error, String owner) {
         lease.renew(owner);
-        return saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, now, expiresAt, error, null);
+        return saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, offers, now, expiresAt, error, null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveRefresh(long gameId, String expectedItadId, String mappedItadId, String country,
-                            GamePriceSnapshot.Status status, ItadGateway.Quote quote, Instant now,
+                            GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
                             Instant expiresAt, String error, Instant startedAt) {
-        saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, now, expiresAt, error, startedAt);
+        saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, offers, now, expiresAt, error, startedAt);
     }
 
     private GamePriceSnapshot.Status saveSnapshot(long gameId, String expectedItadId, String mappedItadId, String country,
-                                                  GamePriceSnapshot.Status status, ItadGateway.Quote quote, Instant now,
+                                                  GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
                                                   Instant expiresAt, String error, Instant startedAt) {
         if (status == null || (status == GamePriceSnapshot.Status.AVAILABLE) != (quote != null)) {
             throw new IllegalArgumentException("가격 상태와 상점 가격 정보가 일치하지 않습니다.");
@@ -60,7 +69,26 @@ public class ItadPriceStore {
 
         if (snapshot == null) snapshot = new GamePriceSnapshot(game, country);
         snapshot.update(status, quote, now, expiresAt, status == GamePriceSnapshot.Status.FAILED ? error : null);
-        snapshots.save(snapshot);
+        var saved = snapshots.save(snapshot);
+        // 실패 시 기존 요약과 스토어 가격을 함께 보존한다.
+        if (status != GamePriceSnapshot.Status.FAILED) replaceOffers(saved, offers);
         return status;
+    }
+
+    private void replaceOffers(GamePriceSnapshot snapshot, List<ItadGateway.StoreOffer> offers) {
+        storePrices.deleteBySnapshotId(snapshot.getId());
+        var rows = new ArrayList<GameStorePrice>(offers.size());
+        for (var offer : offers) {
+            try {
+                rows.add(new GameStorePrice(snapshot, offer, json.writeValueAsString(offer.drm()), rows.size()));
+            } catch (JsonProcessingException invalid) {
+                throw new IllegalArgumentException("스토어 DRM 정보를 저장할 수 없습니다.", invalid);
+            }
+        }
+        storePrices.saveAll(rows);
+    }
+
+    List<ItadGateway.StoreOffer> offers(GamePriceSnapshot snapshot) {
+        return snapshot.storePrices().stream().map(price -> price.view(json)).toList();
     }
 }

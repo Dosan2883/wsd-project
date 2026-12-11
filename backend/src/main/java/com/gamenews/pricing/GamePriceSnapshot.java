@@ -12,9 +12,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "game_price_snapshots")
@@ -55,6 +59,9 @@ public class GamePriceSnapshot {
     private Instant expiresAt;
     @Column(name = "error_summary", length = 500)
     private String errorSummary;
+    @OneToMany(mappedBy = "snapshot")
+    @OrderBy("sortOrder ASC")
+    private List<GameStorePrice> storePrices = new ArrayList<>();
 
     protected GamePriceSnapshot() {}
 
@@ -99,4 +106,5 @@ public class GamePriceSnapshot {
     public Instant getFetchedAt() { return fetchedAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public String getErrorSummary() { return errorSummary; }
+    List<GameStorePrice> storePrices() { return storePrices; }
 }

@@ -16,6 +16,7 @@ const errors: ReadonlyMap<string, MessageKey> = new Map([
   ['INGESTION_RUNNING', 'errIngestionRunning'], ['INGESTION_DISABLED', 'errIngestionDisabled'], ['SOURCE_DISABLED', 'errSourceDisabled'],
   ['STEAM_STORE_UNAVAILABLE', 'errSteamStore'], ['IGDB_DISABLED', 'errIgdbDisabled'], ['IGDB_SYNC_RUNNING', 'errIgdbRunning'],
   ['ITAD_DISABLED', 'errItadDisabled'], ['ITAD_SYNC_RUNNING', 'errItadRunning'], ['UNSUPPORTED_PRICE_COUNTRY', 'errPriceCountry'],
+  ['ARCHIVE_RATE_LIMITED', 'archiveRateLimited'], ['ARCHIVE_UNAVAILABLE', 'archiveUnavailable'],
 ])
 
 export function errorMessage(error: unknown, fallback: MessageKey, locale: Locale, t: Translate) {

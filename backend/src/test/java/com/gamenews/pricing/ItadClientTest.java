@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -49,13 +50,13 @@ class ItadClientTest {
     }
 
     @Test void Steam번호로매핑을요청하고키는헤더에만포함한다() throws Exception {
-        doReturn(response(200, fixture("steam-lookup.json"))).when(http).send(any());
+        doReturn(response(200, fixture("steam-lookup.json"))).when(http).send(any(), any(), anyInt(), anyInt());
 
         assertThat(client.lookupSteamIds(List.of(730L, 570L, 1245620L)))
             .containsEntry(730L, PAID).containsEntry(570L, FREE).doesNotContainKey(1245620L);
 
         var request = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(http).send(request.capture());
+        verify(http).send(request.capture(), any(), anyInt(), anyInt());
         assertThat(request.getValue().method()).isEqualTo("POST");
         assertThat(request.getValue().uri().toString()).isEqualTo("https://api.isthereanydeal.com/lookup/id/shop/61/v1");
         assertThat(request.getValue().headers().firstValue("ITAD-API-Key")).contains(DUMMY_KEY);
@@ -63,7 +64,7 @@ class ItadClientTest {
     }
 
     @Test void 정상가격과무료와가격없음과잘못된항목을구분한다() throws Exception {
-        doReturn(response(200, fixture("overview-kr.json"))).when(http).send(any());
+        doReturn(response(200, fixture("prices-kr.json"))).when(http).send(any(), any(), anyInt(), anyInt());
         var result = client.overview(List.of(PAID, FREE, NO_LISTING, UNSAFE_LINK, INVALID_QUOTE, MISSING), "KR");
 
         var paid = result.get(PAID).quote();
@@ -84,31 +85,31 @@ class ItadClientTest {
         assertThat(result.get(INVALID_QUOTE).error()).isNotBlank();
 
         var request = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(http).send(request.capture());
+        verify(http).send(request.capture(), any(), anyInt(), anyInt());
         assertThat(request.getValue().uri().toString())
-            .isEqualTo("https://api.isthereanydeal.com/games/overview/v2?country=KR&vouchers=true");
+            .isEqualTo("https://api.isthereanydeal.com/games/prices/v3?country=KR&vouchers=true&deals=false");
     }
 
     @Test void 빈목록과잘못된최상위형식은서로다르게처리한다() {
-        doReturn(response(200, "{\"prices\":[]}"), response(200, "{\"prices\":{}}")).when(http).send(any());
+        doReturn(response(200, "[]"), response(200, "{}")).when(http).send(any(), any(), anyInt(), anyInt());
         assertThat(client.overview(List.of(PAID), "US")).isEmpty();
         assertThatThrownBy(() -> client.overview(List.of(PAID), "US")).isInstanceOf(ItadException.class)
-            .hasMessage("ITAD 가격 개요 응답 형식이 올바르지 않습니다.");
+            .hasMessage("ITAD 가격 응답 형식이 올바르지 않습니다.");
     }
 
     @Test void 가격조회배치는200건으로나눈다() throws Exception {
-        doReturn(response(200, "{\"prices\":[]}")).when(http).send(any());
+        doReturn(response(200, "[]")).when(http).send(any(), any(), anyInt(), anyInt());
         var ids = LongStream.rangeClosed(1, 201).mapToObj(index -> "018d0000-0000-7000-8000-%012d".formatted(index)).toList();
         assertThat(client.overview(ids, "US")).isEmpty();
 
         var requests = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(http, times(2)).send(requests.capture());
+        verify(http, times(2)).send(requests.capture(), any(), anyInt(), anyInt());
         assertThat(requestBody(requests.getAllValues().getFirst()).size()).isEqualTo(200);
         assertThat(requestBody(requests.getAllValues().getLast()).size()).isEqualTo(1);
     }
 
     @Test void 인증실패본문과키를예외로노출하지않는다() {
-        doReturn(response(401, DUMMY_KEY)).when(http).send(any());
+        doReturn(response(401, DUMMY_KEY)).when(http).send(any(), any(), anyInt(), anyInt());
         assertThatThrownBy(() -> client.lookupSteamIds(List.of(730L))).isInstanceOf(ItadException.class)
             .hasMessageContaining("401").hasMessageNotContaining(DUMMY_KEY);
     }

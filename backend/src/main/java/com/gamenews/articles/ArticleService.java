@@ -28,7 +28,12 @@ public class ArticleService {
                 Article.BodyFormat.PLAIN, null);
         }
     }
-    public record ArticlePage(List<Summary> items, int page, int size, long totalElements, int totalPages) {}
+    public record ArticlePage(List<Summary> items, int page, int size, long totalElements, int totalPages,
+                              boolean archiveExhausted, boolean canLoadOlder, Long archiveGameId) {
+        public ArticlePage(List<Summary> items, int page, int size, long totalElements, int totalPages) {
+            this(items, page, size, totalElements, totalPages, false, false, null);
+        }
+    }
 
     private final ArticleRepository articles;
     private final GameRepository games;
@@ -47,6 +52,13 @@ public class ArticleService {
         var items = result.map(article -> new Summary(article.getId(), article.getTitle(), article.getExcerpt(),
             GameView.from(article.getGame()), source(article), article.getPublishedAt(), article.isDemo(), article.getThumbnailUrl())).getContent();
         return new ArticlePage(items, page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    public ArticlePage withArchiveInfo(ArticlePage page, Long gameId, Long steamAppId, boolean archiveEnabled) {
+        var selected = gameId == null ? games.findBySteamAppId(steamAppId) : games.findById(gameId)
+            .filter(game -> steamAppId == null || steamAppId.equals(game.getSteamAppId()));
+        return selected.map(game -> new ArticlePage(page.items(), page.page(), page.size(), page.totalElements(), page.totalPages(),
+            game.isArchiveExhausted(), archiveEnabled && !game.isArchiveExhausted(), game.getId())).orElse(page);
     }
 
     public Detail detail(Long id) {

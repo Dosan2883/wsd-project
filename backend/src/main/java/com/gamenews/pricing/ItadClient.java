@@ -12,8 +12,13 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,11 +28,16 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ItadClient implements ItadGateway {
-    private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_LOOKUP_BODY_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_PRICE_BODY_BYTES = 16 * 1024 * 1024;
     private static final URI API_ROOT = URI.create("https://api.isthereanydeal.com/");
     private static final String STEAM_LOOKUP = "lookup/id/shop/61/v1";
     private static final String INVALID_QUOTE = "ITAD 가격 항목의 필수 정보가 올바르지 않습니다.";
     private static final Pattern CURRENCY_PATTERN = Pattern.compile("[A-Z]{3}");
+    private static final int MAX_OFFERS = 30;
+    private static final Comparator<StoreOffer> OFFER_ORDER = Comparator.comparing(StoreOffer::currentPrice)
+        .thenComparing(Comparator.comparingInt(StoreOffer::discountPercent).reversed())
+        .thenComparing(StoreOffer::shopName).thenComparingInt(StoreOffer::shopId);
 
     private final ObjectMapper json;
     private final ObjectReader reader;
@@ -61,7 +71,8 @@ public class ItadClient implements ItadGateway {
         Map<Long, String> result = new LinkedHashMap<>();
         for (int start = 0; start < uniqueIds.size(); start += MAX_BATCH_SIZE) {
             var batch = uniqueIds.subList(start, Math.min(uniqueIds.size(), start + MAX_BATCH_SIZE));
-            var response = request(STEAM_LOOKUP, batch.stream().map(appId -> "app/" + appId).toList(), timeoutMs, maxRetries);
+            var response = request(STEAM_LOOKUP, batch.stream().map(appId -> "app/" + appId).toList(),
+                timeoutMs, maxRetries, MAX_LOOKUP_BODY_BYTES);
             if (!response.isObject()) throw new ItadException("ITAD 게임 매핑 응답 형식이 올바르지 않습니다.");
             for (Long appId : batch) {
                 var value = response.path("app/" + appId);
@@ -94,69 +105,102 @@ public class ItadClient implements ItadGateway {
             throw new ItadException("지원하지 않는 가격 조회 국가입니다.");
         }
         Map<String, PriceResult> result = new LinkedHashMap<>();
-        String path = "games/overview/v2?country=" + country + "&vouchers=true";
+        String path = "games/prices/v3?country=" + country + "&vouchers=true&deals=false";
         for (int start = 0; start < uniqueIds.size(); start += MAX_BATCH_SIZE) {
             var batch = uniqueIds.subList(start, Math.min(uniqueIds.size(), start + MAX_BATCH_SIZE));
-            readPrices(request(path, batch, timeoutMs, maxRetries), Set.copyOf(batch), result);
+            readPrices(request(path, batch, timeoutMs, maxRetries, MAX_PRICE_BODY_BYTES), Set.copyOf(batch), result);
         }
         return Map.copyOf(result);
     }
 
     private void readPrices(JsonNode response, Set<String> requested, Map<String, PriceResult> result) {
-        var prices = response.path("prices");
-        if (!prices.isArray()) throw new ItadException("ITAD 가격 개요 응답 형식이 올바르지 않습니다.");
+        if (!response.isArray()) throw new ItadException("ITAD 가격 응답 형식이 올바르지 않습니다.");
         var seen = new HashSet<String>();
-        for (JsonNode item : prices) {
+        for (JsonNode item : response) {
             String id = ItadGateway.normalizeId(item.path("id").textValue());
-            if (id == null) throw new ItadException("ITAD 가격 개요 응답의 식별자가 올바르지 않습니다.");
+            if (id == null) throw new ItadException("ITAD 가격 응답의 식별자가 올바르지 않습니다.");
             if (!requested.contains(id)) continue;
             if (!seen.add(id)) {
-                result.put(id, new PriceResult(null, "ITAD 가격 개요 응답에 같은 게임이 여러 번 포함되었습니다."));
+                result.put(id, new PriceResult(null, "ITAD 가격 응답에 같은 게임이 여러 번 포함되었습니다."));
                 continue;
             }
-            var current = item.path("current");
-            if (current.isMissingNode() || current.isNull() || current.isContainerNode() && current.isEmpty()) continue;
-            Quote quote = readQuote(current, item.path("lowest").path("price"));
-            result.put(id, quote == null ? new PriceResult(null, INVALID_QUOTE) : new PriceResult(quote, null));
+            var deals = item.path("deals");
+            if (!deals.isArray()) {
+                result.put(id, new PriceResult(null, INVALID_QUOTE));
+                continue;
+            }
+            if (deals.isEmpty()) continue;
+            var byShop = new LinkedHashMap<Integer, StoreOffer>();
+            for (var deal : deals) {
+                var offer = readOffer(deal);
+                if (offer != null) byShop.merge(offer.shopId(), offer,
+                    (current, candidate) -> OFFER_ORDER.compare(current, candidate) <= 0 ? current : candidate);
+            }
+            var offers = byShop.values().stream().sorted(OFFER_ORDER).limit(MAX_OFFERS).toList();
+            result.put(id, offers.isEmpty() ? new PriceResult(null, INVALID_QUOTE)
+                : new PriceResult(quote(offers.getFirst(), item.path("historyLow")), null, offers));
         }
     }
 
-    private Quote readQuote(JsonNode current, JsonNode lowest) {
+    private StoreOffer readOffer(JsonNode current) {
         var price = current.path("price");
         var regular = current.path("regular");
         BigDecimal amount = amount(price.path("amount"));
         BigDecimal regularAmount = amount(regular.path("amount"));
         String currency = currency(price.path("currency"));
-        var regularCurrency = regular.path("currency");
+        String regularCurrency = currency(regular.path("currency"));
         var cut = current.path("cut");
         var shop = current.path("shop");
         var shopId = shop.path("id");
         String shopName = text(shop.path("name"), 120);
         String url = dealUrl(current.path("url"));
         if (amount == null || regularAmount == null || currency == null
-            || (!regularCurrency.isMissingNode() && !regularCurrency.isNull() && !currency.equals(currency(regularCurrency)))
+            || !currency.equals(regularCurrency)
             || !cut.isIntegralNumber() || !cut.canConvertToInt() || cut.intValue() < 0 || cut.intValue() > 100
             || !shopId.isIntegralNumber() || !shopId.canConvertToInt() || shopId.intValue() < 1 || shopName == null || url == null) {
             return null;
         }
+        var drm = new LinkedHashSet<String>();
+        var drmValues = current.path("drm");
+        if (drmValues.isArray()) {
+            for (var value : drmValues) {
+                String name = text(value.path("name"), 48);
+                if (name != null) drm.add(name);
+                if (drm.size() == 4) break;
+            }
+        }
+        return new StoreOffer(shopId.intValue(), shopName, amount, regularAmount, currency, cut.intValue(),
+            text(current.path("voucher"), 120), List.copyOf(drm), expiry(current.path("expiry")), url);
+    }
+
+    private static Quote quote(StoreOffer offer, JsonNode lowest) {
         BigDecimal historicalLow = amount(lowest.path("amount"));
         String historicalCurrency = currency(lowest.path("currency"));
         if (historicalLow == null || historicalCurrency == null) {
             historicalLow = null;
             historicalCurrency = null;
         }
-        return new Quote(amount, regularAmount, currency, cut.intValue(), shopId.intValue(), shopName, url,
-            historicalLow, historicalCurrency);
+        return new Quote(offer.currentPrice(), offer.regularPrice(), offer.currency(), offer.discountPercent(), offer.shopId(),
+            offer.shopName(), offer.dealUrl(), historicalLow, historicalCurrency);
     }
 
-    private JsonNode request(String path, List<String> payload, int timeoutMs, int maxRetries) {
+    private static Instant expiry(JsonNode value) {
+        if (!value.isTextual()) return null;
+        try {
+            var date = OffsetDateTime.parse(value.textValue());
+            return date.getYear() >= 1 && date.getYear() <= 9999 ? date.toInstant() : null;
+        }
+        catch (DateTimeParseException invalid) { return null; }
+    }
+
+    private JsonNode request(String path, List<String> payload, int timeoutMs, int maxRetries, int maxBodyBytes) {
         if (!properties.isAvailable()) throw new ItadException("ITAD 동기화가 비활성화되었거나 인증 설정이 없습니다.");
         HttpResponse<byte[]> response;
         try {
             var request = HttpRequest.newBuilder(API_ROOT.resolve(path)).timeout(Duration.ofMillis(timeoutMs))
                 .header("ITAD-API-Key", properties.getApiKey()).header("Accept", "application/json")
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
-            response = http.send(request, () -> () -> {}, maxRetries, MAX_BODY_BYTES);
+            response = http.send(request, () -> () -> {}, maxRetries, maxBodyBytes);
         } catch (ExternalHttpSupport.FetchException error) {
             throw new ItadException(error.getMessage());
         } catch (IOException | IllegalArgumentException error) {

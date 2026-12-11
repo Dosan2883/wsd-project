@@ -92,8 +92,7 @@ class ItadPriceIntegrationTest {
         when(gateway.overview(anyList(), eq("KR"))).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(call.<List<String>>getArgument(0)).containsExactly(PAID_ID, FREE_ID, EMPTY_ID);
-            return Map.of(PAID_ID, paidQuote(), FREE_ID, new ItadGateway.PriceResult(
-                new ItadGateway.Quote(BigDecimal.ZERO, BigDecimal.ZERO, "KRW", 0, 61, "Steam", DEAL, null, null), null));
+            return Map.of(PAID_ID, paidQuote(), FREE_ID, priceResult(BigDecimal.ZERO, BigDecimal.ZERO, 0));
         });
 
         mvc.perform(as(post(ALL_SYNC), admin)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4))
@@ -236,8 +235,13 @@ class ItadPriceIntegrationTest {
     private static String prices(long gameId) { return "/api/games/" + gameId + "/prices"; }
 
     private static ItadGateway.PriceResult paidQuote() {
-        return new ItadGateway.PriceResult(new ItadGateway.Quote(new BigDecimal("39800.00"), new BigDecimal("60000.00"),
-            "KRW", 34, 61, "Steam", DEAL, null, null), null);
+        return priceResult(new BigDecimal("39800.00"), new BigDecimal("60000.00"), 34);
+    }
+
+    private static ItadGateway.PriceResult priceResult(BigDecimal current, BigDecimal regular, int cut) {
+        var quote = new ItadGateway.Quote(current, regular, "KRW", cut, 61, "Steam", DEAL, null, null);
+        var offer = new ItadGateway.StoreOffer(61, "Steam", current, regular, "KRW", cut, null, List.of("Steam"), null, DEAL);
+        return new ItadGateway.PriceResult(quote, null, List.of(offer));
     }
 
     private String login(String email, UserAccount.Role role) throws Exception {

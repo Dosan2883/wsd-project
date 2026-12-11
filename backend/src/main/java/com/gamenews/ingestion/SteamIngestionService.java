@@ -12,6 +12,7 @@ import java.util.function.IntConsumer;
 import java.util.function.LongConsumer;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,13 +31,18 @@ public class SteamIngestionService {
     public record RunPage(List<RunView> items, int page, int size, long totalElements, int totalPages,
                           boolean enabled, boolean schedulingEnabled, long intervalMs) {}
     public record TargetResult(RunView run, Set<Long> collectedGameIds, long publishedCount) {}
+    public record ArchiveResult(long gameId, int fetchedCount, int savedCount, int duplicateCount,
+                                boolean exhausted, long totalPublishedCount) {}
 
-    private record NewsPage(int count, Long endDate) {}
+    private record NewsPage(int count, Long endDate, boolean interactive) {
+        NewsPage(int count, Long endDate) { this(count, endDate, false); }
+    }
     private record FlightKey(long appId, Long endDate) {}
     private record ArchivePage(Game game, long endDate, int firstPageSize) {}
 
     private static final int STARTUP_REFRESH_COUNT = 10;
     private static final long REQUEST_PAUSE_MS = 120;
+    private static final int ARCHIVE_COOLDOWN_SECONDS = 5;
 
     private final SteamProperties properties;
     private final SteamCatalog catalog;
@@ -46,16 +52,19 @@ public class SteamIngestionService {
     private final IngestionRunRepository runs;
     private final IngestionLease lease;
     private final ArticleRepository articles;
+    private final GameRepository games;
     private final SteamArticleRepair repair;
     private final ApplicationEventPublisher events;
     private final Semaphore onDemandSlots = new Semaphore(4);
     // 두 맵은 runningApps 잠금 아래에서만 읽고 변경한다.
     private final Map<FlightKey, CompletableFuture<GameResult>> runningApps = new HashMap<>();
     private final LinkedHashMap<Long, Instant> nextRefresh = new LinkedHashMap<>(128, 0.75f, true);
+    private final Map<Long, CompletableFuture<ArchiveResult>> runningArchives = new HashMap<>();
+    private final LinkedHashMap<Long, Instant> nextArchive = new LinkedHashMap<>(128, 0.75f, true);
 
     public SteamIngestionService(SteamProperties properties, SteamCatalog catalog, SteamGateway client, SteamContent content,
                                  ArticleStore store, IngestionRunRepository runs, IngestionLease lease,
-                                 ArticleRepository articles, SteamArticleRepair repair, ApplicationEventPublisher events) {
+                                 ArticleRepository articles, GameRepository games, SteamArticleRepair repair, ApplicationEventPublisher events) {
         this.properties = properties;
         this.catalog = catalog;
         this.client = client;
@@ -64,6 +73,7 @@ public class SteamIngestionService {
         this.runs = runs;
         this.lease = lease;
         this.articles = articles;
+        this.games = games;
         this.repair = repair;
         this.events = events;
     }
@@ -89,6 +99,99 @@ public class SteamIngestionService {
     public TargetResult collectUpTo(IngestionRun.Trigger trigger, int targetNewsCount, LongConsumer onPublishedCount) {
         if (targetNewsCount < 10 || targetNewsCount > 2000) throw new IllegalArgumentException("공개 뉴스 목표는 10~2000건이어야 합니다.");
         return runCollection(trigger, batch -> collectTarget(batch, trigger, targetNewsCount, onPublishedCount));
+    }
+
+    public boolean isArchiveEnabled() {
+        return properties.isEnabled() && catalog.isSourceActive();
+    }
+
+    public ArchiveResult collectOlderForGame(long gameId, int count) {
+        if (!properties.isEnabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "INGESTION_DISABLED", "Steam 수집이 비활성화되어 있습니다.");
+        }
+        var game = archiveGame(gameId);
+        Source source = catalog.source();
+        if (!source.isActive()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SOURCE_DISABLED", "Steam 출처가 비활성화되어 있습니다.");
+        }
+        if (game.isArchiveExhausted()) return archiveResult(gameId, new GameResult(), true);
+
+        var own = new CompletableFuture<ArchiveResult>();
+        CompletableFuture<ArchiveResult> active;
+        synchronized (runningArchives) {
+            active = runningArchives.get(gameId);
+            if (active == null) {
+                if (Instant.now().isBefore(nextArchive.getOrDefault(gameId, Instant.EPOCH))) throw archiveRateLimited();
+                runningArchives.put(gameId, own);
+            }
+        }
+        if (active != null) return awaitArchive(active);
+
+        try {
+            var result = collectArchive(source, archiveGame(gameId), count);
+            own.complete(result);
+            return result;
+        } catch (RuntimeException | Error error) {
+            own.completeExceptionally(error);
+            throw error;
+        } finally {
+            synchronized (runningArchives) {
+                nextArchive.put(gameId, Instant.now().plusSeconds(ARCHIVE_COOLDOWN_SECONDS));
+                if (nextArchive.size() > 4096) nextArchive.pollFirstEntry();
+                runningArchives.remove(gameId);
+            }
+        }
+    }
+
+    private ArchiveResult collectArchive(Source source, Game game, int count) {
+        long gameId = game.getId();
+        if (game.isArchiveExhausted()) return archiveResult(gameId, new GameResult(), true);
+        Long cursor = game.getArchiveCursorEpoch();
+        if (cursor == null) {
+            cursor = articles.findOldestPublishedAtByGameId(gameId)
+                .map(oldest -> Math.max(1, oldest.getEpochSecond() - 1)).orElse(null);
+        }
+        var result = collectGame(source, game.getSteamAppId(), game.getName(), false, new NewsPage(count, cursor, true), () -> {});
+        if (result == null) throw archiveRateLimited();
+        if (result.pageFailed) throw archiveUnavailable();
+
+        Instant checkedAt = Instant.now();
+        if (result.nextEndDate == null || cursor != null && result.nextEndDate >= cursor) {
+            games.exhaustArchive(gameId, cursor == null ? Long.MAX_VALUE : cursor, checkedAt);
+        } else {
+            games.advanceArchiveCursor(gameId, result.nextEndDate, checkedAt);
+        }
+        return archiveResult(gameId, result, archiveGame(gameId).isArchiveExhausted());
+    }
+
+    private Game archiveGame(long gameId) {
+        return games.findById(gameId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "게임을 찾을 수 없습니다."));
+    }
+
+    private ArchiveResult archiveResult(long gameId, GameResult result, boolean exhausted) {
+        return new ArchiveResult(gameId, result.fetched, result.saved, result.duplicates, exhausted,
+            articles.countByGameIdAndStatus(gameId, Article.Status.PUBLISHED));
+    }
+
+    private static ArchiveResult awaitArchive(CompletableFuture<ArchiveResult> active) {
+        try {
+            return active.get(8, TimeUnit.SECONDS);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException error) {
+            if (error.getCause() instanceof ApiException failure) throw failure;
+        } catch (TimeoutException ignored) {
+            // 기다리던 요청은 종료하고 진행 중인 수집은 계속한다.
+        }
+        throw archiveUnavailable();
+    }
+
+    private static ApiException archiveRateLimited() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ARCHIVE_RATE_LIMITED", "잠시 후 이전 Steam 공지를 다시 불러와 주세요.");
+    }
+
+    private static ApiException archiveUnavailable() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ARCHIVE_UNAVAILABLE", "이전 Steam 공지를 불러오지 못했습니다.");
     }
 
     private TargetResult runCollection(IngestionRun.Trigger trigger, Consumer<CollectionBatch> work) {
@@ -132,15 +235,15 @@ public class SteamIngestionService {
             LoggerFactory.getLogger(getClass()).warn("Steam 기사 재정제 중단 ({})", error.getClass().getSimpleName());
         }
 
-        var games = catalog.allGames().stream().sorted(Comparator.comparingInt(SteamIngestionService::seedPriority)).toList();
+        var orderedGames = catalog.allGames().stream().sorted(Comparator.comparingInt(SteamIngestionService::seedPriority)).toList();
         var firstPages = new ArrayList<ArchivePage>();
         int refreshCount = trigger == IngestionRun.Trigger.MANUAL ? properties.getCount() : STARTUP_REFRESH_COUNT;
-        for (int index = 0; index < games.size(); index++) {
+        for (int index = 0; index < orderedGames.size(); index++) {
             long missing = target - batch.publishedCount;
-            int count = missing > 0 ? pageSize(missing, games.size() - index, 25) : refreshCount;
-            var game = games.get(index);
+            int count = missing > 0 ? pageSize(missing, orderedGames.size() - index, 25) : refreshCount;
+            var game = orderedGames.get(index);
             var result = collectPage(batch, game, new NewsPage(count, null), onPublishedCount);
-            if (needsBackfill && result.nextEndDate != null) {
+            if (needsBackfill && !result.pageFailed && result.nextEndDate != null) {
                 firstPages.add(new ArchivePage(game, result.nextEndDate, result.fetched));
             }
         }
@@ -155,7 +258,8 @@ public class SteamIngestionService {
             int count = pageSize(target - batch.publishedCount, archives.size(), 100);
             var archive = archives.removeFirst();
             var result = collectPage(batch, archive.game(), new NewsPage(count, archive.endDate()), onPublishedCount);
-            if (result.nextEndDate != null && result.nextEndDate < archive.endDate()) {
+            if (!result.pageFailed && result.nextEndDate != null && result.nextEndDate < archive.endDate()) {
+                games.advanceArchiveCursor(archive.game().getId(), result.nextEndDate, Instant.now());
                 archives.addLast(new ArchivePage(archive.game(), result.nextEndDate, archive.firstPageSize()));
             }
             if (batch.publishedCount >= target) refreshPublishedCount(batch, onPublishedCount);
@@ -215,17 +319,18 @@ public class SteamIngestionService {
 
     private GameResult collectGame(Source source, long appId, String gameName, boolean onDemand, NewsPage page, Runnable renew) {
         var key = new FlightKey(appId, page == null ? null : page.endDate());
+        boolean limited = onDemand || page != null && page.interactive();
         var own = new CompletableFuture<GameResult>();
         CompletableFuture<GameResult> active;
         synchronized (runningApps) {
             active = runningApps.get(key);
             if (active == null) {
-                if (onDemand && (Instant.now().isBefore(nextRefresh.getOrDefault(appId, Instant.EPOCH))
-                    || !onDemandSlots.tryAcquire())) return null;
+                if (onDemand && Instant.now().isBefore(nextRefresh.getOrDefault(appId, Instant.EPOCH))) return null;
+                if (limited && !onDemandSlots.tryAcquire()) return null;
                 runningApps.put(key, own);
             }
         }
-        if (active != null) return awaitGame(appId, active, onDemand);
+        if (active != null) return awaitGame(appId, active, limited);
 
         try {
             GameResult result = fetchAndSave(source, appId, gameName, onDemand, page, renew);
@@ -246,7 +351,7 @@ public class SteamIngestionService {
             throw error;
         } finally {
             synchronized (runningApps) { runningApps.remove(key); }
-            if (onDemand) onDemandSlots.release();
+            if (limited) onDemandSlots.release();
         }
     }
 
@@ -259,6 +364,7 @@ public class SteamIngestionService {
             // 기다릴 수 없으면 DB에 저장된 뉴스만 조회한다.
         }
         var result = new GameResult();
+        result.pageFailed = true;
         result.fail("AppID " + appId + ": 진행 중인 수집 결과를 기다리지 못했습니다.");
         return result;
     }
@@ -267,8 +373,12 @@ public class SteamIngestionService {
         var result = new GameResult();
         try {
             renew.run();
-            var items = page != null ? client.fetch(appId, page.count(), page.endDate())
+            var items = page != null ? (page.interactive() ? client.fetchArchive(appId, page.count(), page.endDate())
+                : client.fetch(appId, page.count(), page.endDate()))
                 : onDemand ? client.fetchOnDemand(appId) : client.fetch(appId);
+            if (page != null && page.interactive() && items.size() > page.count()) {
+                throw new SteamNewsClient.FetchException("Steam 과거 공지 응답의 항목 수가 요청 상한을 초과했습니다.");
+            }
             result.fetched = items.size();
             renew.run();
             // Steam에서 해당 게임 응답을 받은 뒤에만 공개 게임 목록에 추가한다.
@@ -278,22 +388,29 @@ public class SteamIngestionService {
             result.createdGame = registration.created();
             for (int i = 0; i < items.size(); i++) {
                 renew.run();
+                var item = items.get(i);
+                var date = item.path("date");
+                if (date.isIntegralNumber() && date.canConvertToLong() && date.asLong() > 0
+                    && date.asLong() <= Instant.MAX.getEpochSecond()) {
+                    long epoch = date.asLong();
+                    if (page != null && page.endDate() != null && epoch > page.endDate()) continue;
+                    long next = Math.max(1, epoch - 1);
+                    if (result.nextEndDate == null || next < result.nextEndDate) result.nextEndDate = next;
+                }
                 try {
-                    var stored = storeItem(source, game, items.get(i));
+                    var stored = storeItem(source, game, item);
                     if (stored.created()) {
                         result.saved++;
                     } else {
                         result.duplicates++;
                     }
-                    long nextEndDate = items.get(i).path("date").asLong() - 1;
-                    if (nextEndDate > 0 && (result.nextEndDate == null || nextEndDate < result.nextEndDate)) {
-                        result.nextEndDate = nextEndDate;
-                    }
                 } catch (RuntimeException error) {
+                    if (error instanceof DataAccessException) result.pageFailed = true;
                     result.fail("AppID " + appId + " 항목 " + (i + 1) + ": " + itemError(error));
                 }
             }
         } catch (RuntimeException error) {
+            result.pageFailed = true;
             result.fail("AppID " + appId + ": " + (error instanceof SteamNewsClient.FetchException
                 ? error.getMessage() : "게임 수집 중 오류가 발생했습니다."));
         }
@@ -329,7 +446,7 @@ public class SteamIngestionService {
     private static final class GameResult {
         int fetched, saved, duplicates, failed;
         Long gameId, nextEndDate;
-        boolean createdGame;
+        boolean createdGame, pageFailed;
         final List<String> errors = new ArrayList<>();
 
         void fail(String message) {

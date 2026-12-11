@@ -12,4 +12,8 @@ public interface SteamGateway {
     }
 
     default List<JsonNode> fetchOnDemand(long appId) { return fetch(appId); }
+
+    default List<JsonNode> fetchArchive(long appId, int count, Long endDateEpochSeconds) {
+        return fetch(appId, count, endDateEpochSeconds);
+    }
 }

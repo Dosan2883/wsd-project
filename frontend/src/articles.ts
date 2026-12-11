@@ -10,7 +10,11 @@ export type ArticleDetail = Omit<ArticleSummary, 'excerpt'> & {
   body: string; originalUrl: string; createdAt: string
   bodyFormat?: 'PLAIN' | 'STEAM_BBCODE'; bodyBbcode?: string | null
 }
-export type ArticlePage = PageResponse<ArticleSummary>
+export type ArticlePage = PageResponse<ArticleSummary> & {
+  canLoadOlder?: boolean
+  archiveExhausted?: boolean
+  archiveGameId?: number | null
+}
 
 export function localizedGameName(game: Pick<Game, 'name' | 'englishName'>, locale: Locale) {
   return locale === 'en' && game.englishName?.trim() ? game.englishName : game.name

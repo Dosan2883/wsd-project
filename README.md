@@ -97,6 +97,7 @@ $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Pa
 | GET | `/api/health` | 공개 | 200 프로세스 상태 |
 | GET | `/api/articles?page=&size=&gameId=&q=` | 공개 | 200 공개 글 목록 |
 | GET | `/api/articles/{id}` | 공개 | 200 공개 글 상세 |
+| POST | `/api/games/{id}/news/archive?count=20` | 활성 회원 | 200 게임별 과거 Steam 공지 수집 결과 |
 | GET | `/api/games` | 공개 | 200 게임 목록 |
 | GET | `/api/games/catalog?page=&size=&q=&country=` | 공개 | 200 게임·가격·즐겨찾기 상태 목록 |
 | GET | `/api/games/{id}?country=KR` | 공개 | 200 게임 상세·가격·즐겨찾기 상태 |

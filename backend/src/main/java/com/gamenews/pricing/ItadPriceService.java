@@ -6,6 +6,7 @@ import com.gamenews.auth.ApiException;
 import com.gamenews.pricing.GamePriceSnapshot.Status;
 import com.gamenews.pricing.ItadGateway.PriceResult;
 import com.gamenews.pricing.ItadGateway.Quote;
+import com.gamenews.pricing.ItadGateway.StoreOffer;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -47,7 +48,8 @@ public class ItadPriceService {
 
     public record PriceView(long gameId, String country, String status, BigDecimal currentPrice, BigDecimal regularPrice,
                             String currency, Integer discountPercent, String shopName, String dealUrl,
-                            BigDecimal historicalLow, String historicalLowCurrency, Instant fetchedAt, boolean stale, boolean enabled) {}
+                            BigDecimal historicalLow, String historicalLowCurrency, Instant fetchedAt, boolean stale, boolean enabled,
+                            int offerCount, List<StoreOffer> offers) {}
     public record SyncResult(int total, int available, int noListing, int unmapped, int failed) {}
     public record PriceCountry(String code, String currency) {}
     public record PriceCountries(boolean enabled, String defaultCountry, List<PriceCountry> countries) {}
@@ -58,7 +60,9 @@ public class ItadPriceService {
         }
     }
 
-    private record Outcome(Status status, Quote quote, String error) {}
+    private record Outcome(Status status, Quote quote, String error, List<StoreOffer> offers) {
+        Outcome(Status status, Quote quote, String error) { this(status, quote, error, List.of()); }
+    }
     private record GameCountryKey(long gameId, String country) {}
 
     private final ItadProperties properties;
@@ -98,7 +102,7 @@ public class ItadPriceService {
         var key = new GameCountryKey(gameId, country);
         var snapshot = findSnapshot(key);
         Instant now = Instant.now();
-        if (snapshot != null && now.isBefore(snapshot.getExpiresAt())) return view(gameId, country, snapshot, now);
+        if (isFreshDetail(snapshot, now)) return view(gameId, country, snapshot, now, true, 0);
 
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REFRESH_TIMEOUT_MS);
         var refresh = startRefresh(key, target, deadline);
@@ -111,7 +115,7 @@ public class ItadPriceService {
                 // 가격 갱신이 끝나지 않아도 현재 표시 가능한 캐시를 반환한다.
             }
         }
-        return view(gameId, country, snapshot, Instant.now());
+        return view(gameId, country, snapshot, Instant.now(), true, 0);
     }
 
     private CompletableFuture<PriceView> startRefresh(GameCountryKey key, Target target, long deadline) {
@@ -139,9 +143,9 @@ public class ItadPriceService {
         try {
             Instant startedAt = Instant.now();
             var snapshot = findSnapshot(key);
-            if (snapshot != null && startedAt.isBefore(snapshot.getExpiresAt())) {
+            if (isFreshDetail(snapshot, startedAt)) {
                 backoff = false;
-                future.complete(view(key.gameId(), key.country(), snapshot, startedAt));
+                future.complete(view(key.gameId(), key.country(), snapshot, startedAt, true, 0));
                 return;
             }
 
@@ -163,11 +167,11 @@ public class ItadPriceService {
             Instant now = Instant.now();
             var expires = result.status() == Status.AVAILABLE ? now.plus(properties.getCacheTtlMinutes(), ChronoUnit.MINUTES)
                 : now.plusSeconds(REFRESH_COOLDOWN_SECONDS);
-            store.saveRefresh(key.gameId(), target.storedItadId(), mapped, key.country(), result.status(), result.quote(),
+            store.saveRefresh(key.gameId(), target.storedItadId(), mapped, key.country(), result.status(), result.quote(), result.offers(),
                 now, expires, result.error(), startedAt);
             var updated = findSnapshot(key);
             backoff = result.status() != Status.AVAILABLE;
-            future.complete(view(key.gameId(), key.country(), updated, Instant.now()));
+            future.complete(view(key.gameId(), key.country(), updated, Instant.now(), true, 0));
         } catch (RuntimeException error) {
             LoggerFactory.getLogger(getClass()).warn("게임 {}의 ITAD 단건 가격 갱신 실패 ({})", key.gameId(), error.getClass().getSimpleName());
             future.completeExceptionally(error);
@@ -185,7 +189,13 @@ public class ItadPriceService {
     }
 
     private GamePriceSnapshot findSnapshot(GameCountryKey key) {
-        return snapshots.findByGameIdAndCountryCode(key.gameId(), key.country()).orElse(null);
+        return snapshots.findWithStorePrices(key.gameId(), key.country()).orElse(null);
+    }
+
+    private boolean isFreshDetail(GamePriceSnapshot snapshot, Instant now) {
+        // V16 전에 수집한 정상 스냅샷은 상세를 열 때 스토어 목록을 함께 채운다.
+        return snapshot != null && now.isBefore(snapshot.getExpiresAt())
+            && (snapshot.getStatus() != Status.AVAILABLE || !snapshot.storePrices().isEmpty());
     }
 
     private static int remainingMillis(long deadline) {
@@ -204,13 +214,22 @@ public class ItadPriceService {
         for (Long id : gameIds) result.put(id, empty(id, country, Status.UNMAPPED.name(), null, false, enabled));
         if (!enabled) return result;
         Instant now = Instant.now();
-        for (var snapshot : snapshots.findByGameIdInAndCountryCode(gameIds, country)) {
-            result.put(snapshot.gameId(), view(snapshot.gameId(), country, snapshot, now));
+        var cached = snapshots.findByGameIdInAndCountryCode(gameIds, country);
+        var snapshotIds = cached.stream().filter(snapshot -> snapshot.getStatus() == Status.AVAILABLE)
+            .map(GamePriceSnapshot::getId).filter(Objects::nonNull).toList();
+        var counts = new HashMap<Long, Integer>();
+        if (!snapshotIds.isEmpty()) {
+            for (var count : snapshots.countStorePrices(snapshotIds)) {
+                counts.put(count.getSnapshotId(), Math.toIntExact(count.getOfferCount()));
+            }
+        }
+        for (var snapshot : cached) {
+            result.put(snapshot.gameId(), view(snapshot.gameId(), country, snapshot, now, false, counts.getOrDefault(snapshot.getId(), 0)));
         }
         return result;
     }
 
-    private PriceView view(long gameId, String country, GamePriceSnapshot snapshot, Instant now) {
+    private PriceView view(long gameId, String country, GamePriceSnapshot snapshot, Instant now, boolean includeOffers, int offerCount) {
         if (snapshot == null) return empty(gameId, country, Status.UNMAPPED.name(), null, false, true);
         var fetchedAt = snapshot.getFetchedAt();
         var status = snapshot.getStatus();
@@ -219,9 +238,11 @@ public class ItadPriceService {
             return empty(gameId, country, "EXPIRED", fetchedAt, true, true);
         }
         if (status != Status.AVAILABLE) return empty(gameId, country, status.name(), fetchedAt, stale, true);
+        List<StoreOffer> offers = includeOffers ? store.offers(snapshot) : List.of();
         return new PriceView(gameId, country, status.name(), snapshot.getCurrentPrice(), snapshot.getRegularPrice(),
             snapshot.getCurrency(), snapshot.getDiscountPercent(), snapshot.getShopName(), snapshot.getDealUrl(),
-            snapshot.getHistoricalLow(), snapshot.getHistoricalLowCurrency(), fetchedAt, stale, true);
+            snapshot.getHistoricalLow(), snapshot.getHistoricalLowCurrency(), fetchedAt, stale, true,
+            includeOffers ? offers.size() : offerCount, offers);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -341,18 +362,19 @@ public class ItadPriceService {
         if (overviewFailed) return new Outcome(Status.FAILED, null, PRICE_ERROR);
         if (result != null && result.error() != null) return new Outcome(Status.FAILED, null, INVALID_PRICE);
         if (result == null || result.quote() == null) return new Outcome(Status.NO_LISTING, null, null);
-        return new Outcome(Status.AVAILABLE, result.quote(), null);
+        return new Outcome(Status.AVAILABLE, result.quote(), null, result.offers());
     }
 
     private Status persist(Target target, String mapped, String country, Outcome result, Instant now, String owner) {
         var expiresAt = now.plus(properties.getCacheTtlMinutes(), ChronoUnit.MINUTES);
         try {
-            return store.save(target.id(), target.storedItadId(), mapped, country, result.status(), result.quote(), now, expiresAt, result.error(), owner);
+            return store.save(target.id(), target.storedItadId(), mapped, country, result.status(), result.quote(), result.offers(),
+                now, expiresAt, result.error(), owner);
         } catch (DataAccessException | IllegalStateException | IllegalArgumentException error) {
             var logger = LoggerFactory.getLogger(getClass());
             logger.warn("게임 {}의 ITAD 가격 저장 실패 ({})", target.id(), error.getClass().getSimpleName());
             try {
-                store.save(target.id(), target.storedItadId(), null, country, Status.FAILED, null, now, expiresAt, SAVE_ERROR, owner);
+                store.save(target.id(), target.storedItadId(), null, country, Status.FAILED, null, List.of(), now, expiresAt, SAVE_ERROR, owner);
             } catch (DataAccessException | IllegalStateException | IllegalArgumentException fallback) {
                 logger.warn("게임 {}의 ITAD 오류 상태 저장 실패 ({})", target.id(), fallback.getClass().getSimpleName());
             }
@@ -377,7 +399,7 @@ public class ItadPriceService {
     }
 
     private static PriceView empty(long id, String country, String status, Instant fetchedAt, boolean stale, boolean enabled) {
-        return new PriceView(id, country, status, null, null, null, null, null, null, null, null, fetchedAt, stale, enabled);
+        return new PriceView(id, country, status, null, null, null, null, null, null, null, null, fetchedAt, stale, enabled, 0, List.of());
     }
 
     private static ApiException gameNotFound() {

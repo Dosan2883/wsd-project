@@ -1,0 +1,67 @@
+[
+  {
+    "id": "018d0000-0000-7000-8000-000000000001",
+    "historyLow": {"amount": 29900.10, "currency": "KRW"},
+    "deals": [
+      {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 39800.25, "currency": "KRW"},
+        "regular": {"amount": 59800.25, "currency": "KRW"},
+        "cut": 33,
+        "voucher": "EXAMPLE",
+        "drm": [{"id": 61, "name": "Steam"}],
+        "expiry": "2027-01-01T12:00:00+09:00",
+        "url": "https://shop.example.com/paid?ref=example&target=pc%2Fgame"
+      },
+      {
+        "shop": {"id": 35, "name": "GOG"},
+        "price": {"amount": 48000, "currency": "KRW"},
+        "regular": {"amount": 60000, "currency": "KRW"},
+        "cut": 20,
+        "url": "https://shop.example.com/gog"
+      }
+    ]
+  },
+  {
+    "id": "018d0000-0000-7000-8000-000000000002",
+    "historyLow": null,
+    "deals": [
+      {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 0, "currency": "KRW"},
+        "regular": {"amount": 0, "currency": "KRW"},
+        "cut": 0,
+        "url": "https://shop.example.com/free"
+      }
+    ]
+  },
+  {
+    "id": "018d0000-0000-7000-8000-000000000003",
+    "historyLow": null,
+    "deals": []
+  },
+  {
+    "id": "018d0000-0000-7000-8000-000000000004",
+    "deals": [
+      {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 12900, "currency": "KRW"},
+        "regular": {"amount": 14900, "currency": "KRW"},
+        "cut": 13,
+        "url": "http://shop.example.com/unsecured"
+      }
+    ]
+  },
+  {
+    "id": "018d0000-0000-7000-8000-000000000005",
+    "deals": [
+      {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 12900.001, "currency": "KRW"},
+        "regular": {"amount": 14900, "currency": "USD"},
+        "cut": 12.5,
+        "url": "https://shop.example.com/invalid-quote"
+      }
+    ]
+  }
+]

@@ -103,6 +103,10 @@ public class SteamCatalog {
         });
     }
 
+    boolean isSourceActive() {
+        return sources.findByCode("steam").map(Source::isActive).orElse(true);
+    }
+
     public Game game(long appId) {
         return game(appId, null);
     }

@@ -1,0 +1,3 @@
+ALTER TABLE games ADD COLUMN archive_cursor_epoch BIGINT;
+ALTER TABLE games ADD COLUMN archive_exhausted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE games ADD COLUMN archive_checked_at TIMESTAMP WITH TIME ZONE;

@@ -52,6 +52,12 @@ public class Game {
     private String steamPublishersJson;
     @Column(name = "steam_metadata_synced_at")
     private Instant steamMetadataSyncedAt;
+    @Column(name = "archive_cursor_epoch")
+    private Long archiveCursorEpoch;
+    @Column(name = "archive_exhausted", nullable = false)
+    private boolean archiveExhausted;
+    @Column(name = "archive_checked_at")
+    private Instant archiveCheckedAt;
 
     protected Game() {}
     public Game(String name, Long steamAppId) { this.name = name; this.steamAppId = steamAppId; }
@@ -77,6 +83,8 @@ public class Game {
     public String getSteamDevelopersJson() { return steamDevelopersJson; }
     public String getSteamPublishersJson() { return steamPublishersJson; }
     public Instant getSteamMetadataSyncedAt() { return steamMetadataSyncedAt; }
+    public Long getArchiveCursorEpoch() { return archiveCursorEpoch; }
+    public boolean isArchiveExhausted() { return archiveExhausted; }
 
     public void syncIgdb(long igdbId, String englishName, String summary, LocalDate releaseDate, String coverImageId,
                          String genres, String platforms, String officialUrl, Instant at) {
