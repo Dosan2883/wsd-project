@@ -2,7 +2,7 @@
 
 기준 문서: [서비스 완성도 고도화 계획의 5단계](https://app.notion.com/p/430bcc84e50e81c3baf2d1e06103e8ad).
 
-계획의 **AI 검증 금지 원칙**에 따라 코드·마이그레이션·회귀 테스트 소스만 작성했습니다. AI는 테스트·빌드·서버 실행·외부 API 호출·DB 마이그레이션 실행을 수행하지 않았습니다. 아래 절차는 개발자가 직접 실행하며, 실행 결과에 따라 완료 여부를 판정해야 합니다.
+게임 즐겨찾기 회귀는 백엔드 전체 테스트와 프런트엔드 컴포넌트 테스트에서 확인합니다. 실제 DB 이관은 운영 DB와 분리된 복사본에서 별도로 검증합니다.
 
 ## 저장 구조와 이관
 
@@ -21,9 +21,9 @@
 | `GET /api/games/catalog?page=0&size=20&country=KR&q=` | 게임·가격·즐겨찾기 상태 페이지 |
 | `GET /api/articles?onlyBookmarkedGames=true` | 현재 회원의 관심 게임에 속한 공개 뉴스만 반환 |
 
-마이페이지 항목은 `gameId`, `name`, `steamAppId`, `coverUrl`, `genres`, `releaseDate`, `publishedArticleCount`, `price`, `bookmarkedAt`입니다. 가격은 저장된 배치 조회 결과를 사용하며 GET 요청에서 외부 가격 동기화를 실행하지 않습니다. 판매가를 확인하지 못한 상태는 안내 문구로 표시하고 0원으로 치환하지 않습니다.
+마이페이지 항목은 `gameId`, `name`, `englishName`, `steamAppId`, `coverUrl`, `genres`, `releaseDate`, `publishedArticleCount`, `price`, `bookmarkedAt`입니다. 가격은 저장된 배치 조회 결과를 사용하며 GET 요청에서 외부 가격 동기화를 실행하지 않습니다. 판매가를 확인하지 못한 상태는 안내 문구로 표시하고 0원으로 치환하지 않습니다. 카탈로그·마이페이지 목록은 오퍼 개수만 포함하고 게임 상세 가격 API는 `offers` 목록을 반환합니다.
 
-마이페이지와 카탈로그의 `page`는 0부터, `size`는 1–50입니다. 가격 국가 `country`는 기본 KR이며 US도 지원합니다. 카탈로그는 `q` 게임명 검색, `genre` 장르 검색, `onSale=true` 할인 필터와 `sort=news_desc`(공개 뉴스 수순), `name_asc`, `release_desc`를 지원합니다. 이전 요청과의 호환을 위해 `onlyDiscounted`도 같은 필터 별칭으로 유지합니다. 가격이 만료되었거나 연동이 비활성이면 할인 게임으로 분류하지 않습니다. 가격·뉴스 수·즐겨찾기 상태는 현재 페이지의 게임 ID로 일괄 조회합니다.
+마이페이지와 카탈로그의 `page`는 0부터, `size`는 1–50이며 카탈로그 기본 크기는 24입니다. 가격 지역은 `/api/prices/countries`에서 기본 국가·지원 국가·통화를 조회합니다. 기본 허용 국가는 KR, US, JP, GB, DE, CA, AU이며 `ITAD_ALLOWED_COUNTRIES`로 변경할 수 있습니다. 카탈로그는 `q` 게임명 검색, `genre` 장르 검색, `onSale=true` 할인 필터와 `sort=news_desc`(공개 뉴스 수순), `name_asc`, `release_desc`를 지원합니다. 이전 요청과의 호환을 위해 `onlyDiscounted`도 같은 필터 별칭으로 유지합니다. 가격이 만료되었거나 연동이 비활성이면 할인 게임으로 분류하지 않습니다. 가격·뉴스 수·즐겨찾기 상태는 현재 페이지의 게임 ID로 일괄 조회합니다.
 
 게임 상세와 카탈로그는 공개 조회를 유지합니다. 유효한 회원 토큰을 보내면 해당 회원의 `bookmarked`를 반환하고, 토큰이 없으면 false를 반환합니다. 잘못된 토큰은 401, 정지 회원 토큰은 403입니다. 게임 즐겨찾기 쓰기·마이페이지·관심 게임 뉴스 필터에는 로그인이 필요하며, 없는 게임의 즐겨찾기 요청은 404 `GAME_NOT_FOUND`입니다.
 
@@ -37,9 +37,9 @@
 - `#/articles?onlyBookmarkedGames=true`: 관심 게임의 뉴스만 표시합니다. 검색·게임 변경·페이지 이동·상세 복귀에서도 URL의 필터를 유지합니다. 비회원이 직접 열면 로그인 안내를 표시합니다.
 - 뉴스 상세: 좋아요만 표시하며 즐겨찾기는 게임 상세·게임 목록에서 사용합니다.
 
-## 개발자 직접 확인
+## 자동화 테스트와 DB 이관 확인
 
-아래 명령은 AI가 실행하지 않았습니다.
+자동화 테스트와 프로덕션 빌드는 루트 README의 검증 게이트에서 실행합니다. 실제 마이그레이션 동작은 운영 DB가 아닌 DB 복사본에서 확인합니다.
 
 ```powershell
 cd backend
@@ -57,4 +57,4 @@ npm run build
 6. 관심 게임을 여러 개 저장하고 `onlyBookmarkedGames=true`에 제목 검색·게임 ID·페이지를 조합합니다. 본인이 저장한 게임의 공개 뉴스만 조회되어야 하며, 빈 관심 목록은 빈 뉴스 목록을 반환해야 합니다.
 7. 뉴스 좋아요 추가·취소와 댓글·신고가 유지되는지, 뉴스 반응 응답·상세 화면에 구 뉴스 즐겨찾기가 남아 있지 않은지 확인합니다.
 
-주요 화면 회귀 테스트 소스는 `frontend/src/GameBookmarks.test.tsx`, 버튼의 인증·지연 응답 처리는 `frontend/src/GameBookmarkButton.test.tsx`, 기존 상세 계약 갱신은 `frontend/src/GameDetailPage.test.tsx`에 있습니다. 백엔드 API·이관 테스트는 `backend/src/test/java/com/gamenews/bookmarks/`, 가격 배치 테스트는 `backend/src/test/java/com/gamenews/pricing/ItadPriceBatchReadTest.java`에 있습니다. 모두 미실행 상태입니다.
+주요 화면 회귀 테스트는 `frontend/src/features/games/GameBookmarks.test.tsx`, `frontend/src/features/games/GameBookmarkButton.test.tsx`, `frontend/src/features/games/GameDetailPage.test.tsx`에 있습니다. 백엔드 API·이관 테스트는 `backend/src/test/java/com/gamenews/bookmarks/`, 가격 배치 테스트는 `backend/src/test/java/com/gamenews/pricing/ItadPriceBatchReadTest.java`에 있습니다. 가격 국가와 오퍼 계약은 [가격 연동 가이드](prices.md)를 참고하세요.

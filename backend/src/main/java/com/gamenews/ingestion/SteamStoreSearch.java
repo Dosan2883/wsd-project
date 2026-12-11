@@ -5,6 +5,7 @@ import com.gamenews.common.http.ExternalHttpSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.common.api.ApiException;
+import com.gamenews.common.Limits;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -94,7 +95,7 @@ public class SteamStoreSearch {
             if (!id.matches("[1-9][0-9]{0,9}") || !row.attr("data-ds-itemkey").equals("App_" + id)) continue;
             long appId = Long.parseLong(id);
             var title = row.selectFirst(".title");
-            if (appId <= 4294967295L && title != null && !title.text().isBlank()) {
+            if (appId <= Limits.MAX_STEAM_APP_ID && title != null && !title.text().isBlank()) {
                 games.putIfAbsent(appId, new StoreGame(appId, title.text()));
             }
             if (games.size() == PAGE_SIZE) break;

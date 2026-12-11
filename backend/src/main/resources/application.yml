@@ -62,3 +62,6 @@ sync:
     catalog-target-games: ${STEAM_CATALOG_TARGET_GAMES:50}
     include-game-details: ${SYNC_PIPELINE_INCLUDE_GAME_DETAILS:true}
     include-prices: ${SYNC_PIPELINE_INCLUDE_PRICES:true}
+    game-details:
+      interval-ms: ${SYNC_GAME_DETAILS_INTERVAL_MS:43200000}
+      initial-delay-ms: ${SYNC_GAME_DETAILS_INITIAL_DELAY_MS:43200000}

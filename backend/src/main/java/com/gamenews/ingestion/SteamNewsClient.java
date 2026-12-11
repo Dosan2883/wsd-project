@@ -1,6 +1,7 @@
 package com.gamenews.ingestion;
 
 import com.gamenews.common.http.ExternalHttpSupport;
+import com.gamenews.common.Limits;
 
 import com.fasterxml.jackson.databind.*;
 import java.net.URI;
@@ -35,7 +36,7 @@ public class SteamNewsClient implements SteamGateway {
     }
     SteamNewsClient(ObjectMapper json, SteamProperties properties, URI endpoint, ExternalHttpSupport.Pause pause) {
         this(json, properties, endpoint, new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(),
-            4 * 1024 * 1024, pause));
+            Limits.MAX_EXTERNAL_RESPONSE_BYTES, pause));
     }
 
     @Override public List<JsonNode> fetch(long appId) {
@@ -68,7 +69,7 @@ public class SteamNewsClient implements SteamGateway {
             .header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
         HttpResponse<byte[]> response;
         try {
-            response = http.send(request, () -> () -> {}, maxRetries, 4 * 1024 * 1024);
+            response = http.send(request, () -> () -> {}, maxRetries, Limits.MAX_EXTERNAL_RESPONSE_BYTES);
         } catch (ExternalHttpSupport.FetchException error) {
             throw new FetchException(error.getMessage());
         }

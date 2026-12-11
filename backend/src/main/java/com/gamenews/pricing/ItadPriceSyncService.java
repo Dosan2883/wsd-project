@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Sort;
@@ -30,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Batch mapping and price synchronization, kept separate from cache reads and on-demand refreshes. */
 @Service
 class ItadPriceSyncService {
+    private static final Logger logger = LoggerFactory.getLogger(ItadPriceSyncService.class);
+
     private static final String LOOKUP_ERROR = "Steam 게임의 ITAD 연결을 확인하지 못했습니다.";
     private static final String PRICE_ERROR = "ITAD 가격 정보를 가져오지 못했습니다.";
     private static final String INVALID_PRICE = "ITAD 가격 응답의 필드가 올바르지 않습니다.";
@@ -191,7 +194,6 @@ class ItadPriceSyncService {
             return store.save(target.id(), target.storedItadId(), mapped, country, result.status(), result.quote(), result.offers(),
                 now, expiresAt, result.error(), owner);
         } catch (DataAccessException | IllegalStateException | IllegalArgumentException error) {
-            var logger = LoggerFactory.getLogger(getClass());
             logger.warn("게임 {}의 ITAD 가격 저장 실패 ({})", target.id(), error.getClass().getSimpleName());
             try {
                 store.save(target.id(), target.storedItadId(), null, country, Status.FAILED, null, List.of(), now, expiresAt, SAVE_ERROR, owner);

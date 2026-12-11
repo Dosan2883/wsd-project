@@ -1,5 +1,6 @@
 package com.gamenews.games;
 
+import com.gamenews.common.SafeUrls;
 import com.gamenews.common.text.TextExcerpt;
 import jakarta.persistence.*;
 import java.time.Instant;
@@ -35,7 +36,7 @@ public class Game {
     private String genres;
     @Column(length = 500)
     private String platforms;
-    @Column(name = "official_url", length = 2048)
+    @Column(name = "official_url", length = SafeUrls.MAX_URL_LENGTH)
     private String officialUrl;
     @Enumerated(EnumType.STRING) @Column(name = "igdb_sync_status", nullable = false, length = 20)
     private IgdbSyncStatus igdbSyncStatus = IgdbSyncStatus.PENDING;
@@ -45,7 +46,7 @@ public class Game {
     private String igdbErrorSummary;
     @Enumerated(EnumType.STRING) @Column(name = "metadata_source", nullable = false, length = 20)
     private MetadataSource metadataSource = MetadataSource.NONE;
-    @Column(name = "header_image_url", length = 2048)
+    @Column(name = "header_image_url", length = SafeUrls.MAX_URL_LENGTH)
     private String headerImageUrl;
     @Column(name = "steam_developers_json", columnDefinition = "text")
     private String steamDevelopersJson;
@@ -61,7 +62,10 @@ public class Game {
     private Instant archiveCheckedAt;
 
     protected Game() {}
-    public Game(String name, Long steamAppId) { this.name = name; this.steamAppId = steamAppId; }
+    public Game(String name, Long steamAppId) {
+        this.name = name;
+        this.steamAppId = steamAppId;
+    }
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getEnglishName() { return englishName; }
@@ -88,10 +92,16 @@ public class Game {
 
     public void syncIgdb(long igdbId, String englishName, String summary, LocalDate releaseDate, String coverImageId,
                          String genres, String platforms, String officialUrl, Instant at) {
-        this.igdbId = igdbId; this.summary = summary; this.releaseDate = releaseDate;
-        this.coverImageId = coverImageId; this.genres = genres; this.platforms = platforms;
-        this.officialUrl = officialUrl; this.igdbSyncStatus = IgdbSyncStatus.SYNCED;
-        this.igdbSyncedAt = at; this.igdbErrorSummary = null;
+        this.igdbId = igdbId;
+        this.summary = summary;
+        this.releaseDate = releaseDate;
+        this.coverImageId = coverImageId;
+        this.genres = genres;
+        this.platforms = platforms;
+        this.officialUrl = officialUrl;
+        this.igdbSyncStatus = IgdbSyncStatus.SYNCED;
+        this.igdbSyncedAt = at;
+        this.igdbErrorSummary = null;
         this.metadataSource = MetadataSource.IGDB;
         updateEnglishName(englishName);
     }

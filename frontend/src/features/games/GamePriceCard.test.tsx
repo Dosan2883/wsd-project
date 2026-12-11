@@ -16,7 +16,7 @@ describe('게임 가격 카드', () => {
     expect(card.getByText('₩39,800')).toBeInTheDocument()
     expect(card.getByText('₩60,000').tagName).toBe('DEL')
     expect(card.getByText('-34%')).toBeInTheDocument()
-    for (const text of ['테스트 상점', 'KR', 'KRW']) expect(card.getByText(text)).toBeInTheDocument()
+    for (const text of ['테스트 상점', '대한민국 (KR)', 'KRW']) expect(card.getByText(text)).toBeInTheDocument()
     expect(card.getByText(/13:00/)).toHaveAttribute('datetime', snapshot.fetchedAt)
     expect(card.getByRole('link', { name: '상점에서 보기 ↗' })).toHaveAttribute('href', dealUrl)
     expect(card.getByRole('link', { name: '상점에서 보기 ↗' })).toHaveAttribute('rel', 'noopener noreferrer')

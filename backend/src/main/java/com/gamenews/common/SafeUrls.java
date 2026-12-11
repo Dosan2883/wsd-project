@@ -6,6 +6,8 @@ import java.util.Set;
 
 /** 외부에서 온 링크를 용도별 허용 규칙으로 검증한다. */
 public final class SafeUrls {
+    public static final int MAX_URL_LENGTH = 2048;
+
     private static final Set<String> STEAM_ARTICLE_HOSTS = Set.of(
         "store.steampowered.com", "steamcommunity.com", "www.steamcommunity.com", "steamstore-a.akamaihd.net");
 

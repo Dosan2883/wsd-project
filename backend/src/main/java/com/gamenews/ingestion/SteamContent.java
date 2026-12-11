@@ -1,6 +1,7 @@
 package com.gamenews.ingestion;
 
 import com.gamenews.common.text.TextExcerpt;
+import com.gamenews.common.SafeUrls;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
@@ -128,7 +129,7 @@ public class SteamContent {
 
     public String title(String raw) { return raw == null ? "" : Jsoup.parse(Parser.unescapeEntities(raw, false)).text().strip(); }
     public static String safeImage(String value) {
-        if (value == null || value.length() > 2048) return null;
+        if (value == null || value.length() > SafeUrls.MAX_URL_LENGTH) return null;
         try {
             URI uri = URI.create(value);
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);

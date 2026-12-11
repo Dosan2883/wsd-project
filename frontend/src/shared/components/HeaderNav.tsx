@@ -22,9 +22,10 @@ export default function HeaderNav({ session, page, restoring, onLogout }: {
         <a className="text-button" href="#/ingestions" aria-current={page === 'ingestions' ? 'page' : undefined}>{t('navIngestion')}</a>
       </>}
       <a className="text-button" href="#/account" aria-current={page === 'account' ? 'page' : undefined}>{t('navAccount')}</a>
-      <button className="text-button" onClick={onLogout}>{t('navLogout')}</button>
+      <button type="button" className="text-button" onClick={onLogout}>{t('navLogout')}</button>
     </nav>}
     {!session && !restoring && <nav className="header-nav" aria-label={t('accountMenu')}>
+      <a className="text-button" href="#/articles" aria-current={page === 'articles' ? 'page' : undefined}>{t('navNews')}</a>
       <a className="text-button" href="#/games" aria-current={page === 'games' || page === 'game-detail' ? 'page' : undefined}>{t('navGames')}</a>
       <a className="text-button" href="#/login" aria-current={page === 'login' ? 'page' : undefined}>{t('navLogin')}</a>
       <a className="text-button" href="#/signup" aria-current={page === 'signup' ? 'page' : undefined}>{t('navSignup')}</a>

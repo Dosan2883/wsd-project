@@ -17,7 +17,11 @@ public class AdminBootstrap implements ApplicationRunner {
 
     public AdminBootstrap(@Value("${auth.admin-email}") String email, @Value("${auth.admin-password}") String password,
                           UserRepository users, PasswordEncoder encoder, Validator validator) {
-        this.email = email; this.password = password; this.users = users; this.encoder = encoder; this.validator = validator;
+        this.email = email;
+        this.password = password;
+        this.users = users;
+        this.encoder = encoder;
+        this.validator = validator;
     }
 
     @Override public void run(ApplicationArguments args) {

@@ -6,6 +6,7 @@ import com.gamenews.ingestion.SteamIngestionService;
 import com.gamenews.ingestion.SteamProperties;
 import jakarta.validation.constraints.*;
 import com.gamenews.common.api.ApiException;
+import com.gamenews.common.Limits;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -35,7 +36,7 @@ public class ArticleController {
     ArticleService.ArticlePage list(@RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
                                    @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size,
                                    @RequestParam(required = false) @Positive Long gameId,
-                                   @RequestParam(required = false) @Min(1) @Max(4294967295L) Long steamAppId,
+                                   @RequestParam(required = false) @Min(1) @Max(Limits.MAX_STEAM_APP_ID) Long steamAppId,
                                    @RequestParam(defaultValue = "") @Size(max = 100) String q,
                                    @RequestParam(defaultValue = "false") boolean onlyBookmarkedGames,
                                    @AuthenticationPrincipal Jwt jwt) {

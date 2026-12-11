@@ -18,8 +18,11 @@ public class GameCompany {
 
     protected GameCompany() {}
     public GameCompany(Game game, Company company, boolean developer, boolean publisher, boolean supporting) {
-        this.game = game; this.company = company; this.developer = developer;
-        this.publisher = publisher; this.supporting = supporting;
+        this.game = game;
+        this.company = company;
+        this.developer = developer;
+        this.publisher = publisher;
+        this.supporting = supporting;
     }
     public Long getId() { return id; }
     public Company getCompany() { return company; }

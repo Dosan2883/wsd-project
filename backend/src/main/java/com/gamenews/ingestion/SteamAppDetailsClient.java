@@ -1,12 +1,12 @@
 package com.gamenews.ingestion;
 
-import com.gamenews.common.http.ExternalHttpSupport;
-import com.gamenews.common.concurrent.MinIntervalRateLimiter;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.common.text.TextExcerpt;
+import com.gamenews.common.Limits;
 import com.gamenews.common.SafeUrls;
+import com.gamenews.common.concurrent.MinIntervalRateLimiter;
+import com.gamenews.common.http.ExternalHttpSupport;
+import com.gamenews.common.text.TextExcerpt;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -28,9 +28,17 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SteamAppDetailsClient {
-    public record Details(String summary, LocalDate releaseDate, List<String> genres, List<String> platforms,
-                          String headerImageUrl, String officialUrl, List<String> developers, List<String> publishers,
-                          String englishName) {}
+    public record Details(
+        String summary,
+        LocalDate releaseDate,
+        List<String> genres,
+        List<String> platforms,
+        String headerImageUrl,
+        String officialUrl,
+        List<String> developers,
+        List<String> publishers,
+        String englishName
+    ) {}
 
     private static final URI ENDPOINT = URI.create("https://store.steampowered.com/api/appdetails");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -47,7 +55,7 @@ public class SteamAppDetailsClient {
     private final MinIntervalRateLimiter limiter = new MinIntervalRateLimiter(1, 300, false);
 
     public SteamAppDetailsClient(ObjectMapper json) {
-        this(json, ENDPOINT, new ExternalHttpSupport((int) TIMEOUT.toMillis(), 0, 4 * 1024 * 1024));
+        this(json, ENDPOINT, new ExternalHttpSupport((int) TIMEOUT.toMillis(), 0, Limits.MAX_EXTERNAL_RESPONSE_BYTES));
     }
 
     @Autowired
@@ -70,13 +78,13 @@ public class SteamAppDetailsClient {
     }
 
     private Optional<Details> fetch(long appId, boolean includeEnglishName) {
-        if (appId <= 0 || appId > 4294967295L) {
+        if (appId <= 0 || appId > Limits.MAX_STEAM_APP_ID) {
             throw new IllegalArgumentException("Steam 게임 번호가 올바르지 않습니다.");
         }
         var uri = URI.create(endpoint + "?appids=" + appId + "&l=koreana&cc=kr");
         var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
             .header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
-        var response = http.send(request, limiter::acquire, 0, 4 * 1024 * 1024);
+        var response = http.send(request, limiter::acquire, 0, Limits.MAX_EXTERNAL_RESPONSE_BYTES);
         if (response.statusCode() != 200) {
             throw new ExternalHttpSupport.FetchException("Steam 게임 상세 HTTP " + response.statusCode() + " 오류");
         }
@@ -94,11 +102,18 @@ public class SteamAppDetailsClient {
                 || returnedId.longValue() != appId)) {
                 throw new ExternalHttpSupport.FetchException("Steam 게임 상세 응답의 게임 번호가 올바르지 않습니다.");
             }
-        String englishName = includeEnglishName ? englishName(appId) : null;
-        return Optional.of(new Details(summary(data.path("short_description")), releaseDate(data.path("release_date").path("date")),
-                names(data.path("genres"), item -> item.path("description"), 150), platforms(data.path("platforms")),
-                SteamContent.safeImage(safeHttps(data.path("header_image"))), safeHttps(data.path("website")),
-            names(data.path("developers"), Function.identity(), 200), names(data.path("publishers"), Function.identity(), 200), englishName));
+            String englishName = includeEnglishName ? englishName(appId) : null;
+            return Optional.of(new Details(
+                summary(data.path("short_description")),
+                releaseDate(data.path("release_date").path("date")),
+                names(data.path("genres"), item -> item.path("description"), 150),
+                platforms(data.path("platforms")),
+                SteamContent.safeImage(safeHttps(data.path("header_image"))),
+                safeHttps(data.path("website")),
+                names(data.path("developers"), Function.identity(), 200),
+                names(data.path("publishers"), Function.identity(), 200),
+                englishName
+            ));
         } catch (IOException error) {
             throw new ExternalHttpSupport.FetchException("Steam 게임 상세 응답 JSON을 읽을 수 없습니다.");
         }
@@ -108,7 +123,7 @@ public class SteamAppDetailsClient {
         var request = HttpRequest.newBuilder(URI.create(endpoint + "?appids=" + appId + "&l=english&cc=us"))
             .timeout(TIMEOUT).header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
         try {
-            var response = http.send(request, limiter::acquire, 0, 4 * 1024 * 1024);
+            var response = http.send(request, limiter::acquire, 0, Limits.MAX_EXTERNAL_RESPONSE_BYTES);
             if (response.statusCode() != 200) return null;
             JsonNode root = json.readTree(response.body());
             JsonNode app = root == null ? null : root.path(Long.toString(appId));
@@ -173,6 +188,6 @@ public class SteamAppDetailsClient {
 
     private static String safeHttps(JsonNode value) {
         String url = text(value);
-        return SafeUrls.https(url, 2048);
+        return SafeUrls.https(url, SafeUrls.MAX_URL_LENGTH);
     }
 }

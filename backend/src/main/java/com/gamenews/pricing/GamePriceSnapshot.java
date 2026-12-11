@@ -1,5 +1,6 @@
 package com.gamenews.pricing;
 
+import com.gamenews.common.SafeUrls;
 import com.gamenews.games.Game;
 import com.gamenews.common.text.TextExcerpt;
 import jakarta.persistence.Column;
@@ -47,7 +48,7 @@ public class GamePriceSnapshot {
     private Integer shopId;
     @Column(name = "shop_name", length = 120)
     private String shopName;
-    @Column(name = "deal_url", length = 2048)
+    @Column(name = "deal_url", length = SafeUrls.MAX_URL_LENGTH)
     private String dealUrl;
     @Column(name = "historical_low_amount", precision = 12, scale = 2)
     private BigDecimal historicalLow;

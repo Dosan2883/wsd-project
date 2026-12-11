@@ -26,7 +26,7 @@ export default function AuthPanel({ signup, email, password, pending, notice, ne
         autoComplete={signup ? 'new-password' : 'current-password'} placeholder={t('authPasswordPlaceholder')}
         value={password} minLength={8} maxLength={72} required disabled={pending}
         onChange={event => onPasswordChange(event.target.value)} aria-invalid={!!fields.password}
-        aria-describedby="password-help password-error" />
+        aria-describedby={fields.password ? 'password-help password-error' : 'password-help'} />
         <span className="field-help" id="password-help">{t('authPasswordHelp')}</span>
         {fields.password && <span className="field-error" id="password-error">{fields.password}</span>}</div>
       <button className="primary-button" disabled={pending} type="submit">
@@ -34,7 +34,7 @@ export default function AuthPanel({ signup, email, password, pending, notice, ne
       </button>
     </form>
     <p className="switch-form">{t(signup ? 'authHaveAccount' : 'authNeedAccount')}{' '}
-      <button className="text-button" onClick={() => onNavigate(signup ? 'login' : 'signup')}>{t(signup ? 'authLogin' : 'authSignup')}</button>
+      <button type="button" className="text-button" onClick={() => onNavigate(signup ? 'login' : 'signup')}>{t(signup ? 'authLogin' : 'authSignup')}</button>
     </p>
     <div className="session-note"><span aria-hidden="true">◈</span><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
   </section>

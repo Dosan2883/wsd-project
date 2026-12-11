@@ -1,5 +1,6 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.common.Limits;
 import java.sql.Timestamp;
 import java.time.Instant;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,12 +17,12 @@ public class IngestionLease {
     public boolean acquire(Long sourceId, String owner) {
         Instant now = Instant.now();
         return jdbc.update("UPDATE sources SET ingestion_owner=?, ingestion_lease_until=? WHERE id=? AND active=TRUE AND (ingestion_owner IS NULL OR ingestion_lease_until < ?)",
-            owner, Timestamp.from(now.plusSeconds(600)), sourceId, Timestamp.from(now)) == 1;
+            owner, Timestamp.from(now.plusSeconds(Limits.SYNC_LEASE_SECONDS)), sourceId, Timestamp.from(now)) == 1;
     }
     public void renew(Long sourceId, String owner) {
         Instant now = Instant.now();
         if (jdbc.update("UPDATE sources SET ingestion_lease_until=? WHERE id=? AND ingestion_owner=? AND ingestion_lease_until>=? AND active=TRUE",
-            Timestamp.from(now.plusSeconds(600)), sourceId, owner, Timestamp.from(now)) != 1) {
+            Timestamp.from(now.plusSeconds(Limits.SYNC_LEASE_SECONDS)), sourceId, owner, Timestamp.from(now)) != 1) {
             throw new LeaseLostException();
         }
     }

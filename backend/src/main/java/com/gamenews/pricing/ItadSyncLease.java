@@ -1,6 +1,9 @@
 package com.gamenews.pricing;
 
+import com.gamenews.common.Limits;
 import com.gamenews.common.api.ApiException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -14,19 +17,21 @@ class ItadSyncLease {
     }
 
     boolean acquire(String owner) {
+        Instant now = Instant.now();
         return jdbc.update("""
             UPDATE itad_sync_lease
-            SET owner = ?, lease_until = CURRENT_TIMESTAMP + INTERVAL '10' MINUTE
+            SET owner = ?, lease_until = ?
             WHERE id = 1 AND (owner IS NULL OR lease_until <= CURRENT_TIMESTAMP)
-            """, owner) == 1;
+            """, owner, Timestamp.from(now.plusSeconds(Limits.SYNC_LEASE_SECONDS))) == 1;
     }
 
     void renew(String owner) {
+        Instant now = Instant.now();
         if (jdbc.update("""
             UPDATE itad_sync_lease
-            SET lease_until = CURRENT_TIMESTAMP + INTERVAL '10' MINUTE
+            SET lease_until = ?
             WHERE id = 1 AND owner = ? AND lease_until > CURRENT_TIMESTAMP
-            """, owner) != 1) {
+            """, Timestamp.from(now.plusSeconds(Limits.SYNC_LEASE_SECONDS)), owner) != 1) {
             throw new LeaseLostException();
         }
     }

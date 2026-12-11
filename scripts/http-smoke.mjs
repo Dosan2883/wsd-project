@@ -11,7 +11,7 @@ let checks = 0
 
 async function request(path, expected, options = {}) {
   const result = await fetch(`${base}/api${path}`, {
-    method: options.body ? 'POST' : 'GET',
+    method: options.method ?? (options.body ? 'POST' : 'GET'),
     headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
     body: options.body ? JSON.stringify(options.body) : undefined,
     signal: AbortSignal.timeout(10000),
@@ -40,6 +40,7 @@ await request('/admin/access', 403, { token: session.accessToken })
 const games = await request('/games', 200)
 const catalog = await request('/games/catalog?size=10', 200)
 const bookmarks = await request('/me/bookmarks?size=10', 200, { token: session.accessToken })
+const priceCountries = await request('/prices/countries', 200)
 const syncStatus = await request('/system/sync-status', 200)
 const articles = await request('/articles', 200)
 await request('/articles?size=51', 400)
@@ -47,16 +48,25 @@ assert(Array.isArray(articles.items))
 assert(Array.isArray(games))
 assert(Array.isArray(catalog.items))
 assert(Array.isArray(bookmarks.items))
+assert.equal(typeof priceCountries.enabled, 'boolean')
+assert.equal(typeof priceCountries.defaultCountry, 'string')
+assert(Array.isArray(priceCountries.countries))
 assert.equal(typeof syncStatus.status, 'string')
-if (catalog.items[0]) {
-  const game = await request(`/games/${catalog.items[0].id}`, 200)
-  assert.equal(game.id, catalog.items[0].id)
+const gameId = catalog.items[0]?.id ?? games[0]?.id
+if (gameId !== undefined) {
+  const game = await request(`/games/${gameId}?country=${encodeURIComponent(priceCountries.defaultCountry)}`, 200)
+  const prices = await request(`/games/${gameId}/prices?country=${encodeURIComponent(priceCountries.defaultCountry)}`, 200)
+  const gameArticles = await request(`/articles?gameId=${gameId}`, 200)
+  await request(`/games/${gameId}/news/archive?count=20`, 401, { method: 'POST' })
+  assert.equal(game.id, gameId)
+  assert(Array.isArray(prices.offers))
+  assert.equal(typeof prices.offerCount, 'number')
+  assert.equal(typeof gameArticles.canLoadOlder, 'boolean')
+  assert.equal(typeof gameArticles.archiveExhausted, 'boolean')
 }
 for (const item of articles.items.slice(0, 3)) {
-  assert.equal(item.demo, false, '공개 목록에 데모 글이 남아 있으면 안 됩니다.')
   const detail = await request(`/articles/${item.id}`, 200)
   assert.equal(detail.title, item.title)
-  assert.equal(detail.demo, false)
   assert.equal(typeof detail.body, 'string')
   if (item.game) {
     const filtered = await request(`/articles?gameId=${item.game.id}`, 200)

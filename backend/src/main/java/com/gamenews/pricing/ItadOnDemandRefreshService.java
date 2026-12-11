@@ -15,6 +15,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Handles bounded, single-flight detail-price refreshes outside request transactions. */
 @Service
 class ItadOnDemandRefreshService {
+    private static final Logger logger = LoggerFactory.getLogger(ItadOnDemandRefreshService.class);
+
     private static final int REFRESH_COOLDOWN_SECONDS = 60;
 
     private final ItadProperties properties;
@@ -100,7 +103,7 @@ class ItadOnDemandRefreshService {
             backoff = result.status() != Status.AVAILABLE;
             flight.complete(null);
         } catch (Throwable error) {
-            LoggerFactory.getLogger(getClass()).warn("게임 {}의 ITAD 단건 가격 갱신 실패 ({})", key.gameId(), error.getClass().getSimpleName());
+            logger.warn("게임 {}의 ITAD 단건 가격 갱신 실패 ({})", key.gameId(), error.getClass().getSimpleName(), error);
             flight.fail(error);
             if (error instanceof Error fatal) throw fatal;
         } finally {

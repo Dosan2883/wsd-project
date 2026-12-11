@@ -194,6 +194,6 @@ public class IgdbSyncService {
     }
     static String coverId(String value) { return GameMetadataFormatter.validCoverImageId(value); }
     static String safeUrl(String value) {
-        return SafeUrls.https(value, 2048);
+        return SafeUrls.https(value, SafeUrls.MAX_URL_LENGTH);
     }
 }

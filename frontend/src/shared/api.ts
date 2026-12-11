@@ -3,6 +3,21 @@ export type Session = { accessToken: string; tokenType: 'Bearer'; expiresAt: str
 export type Suspension = { reason: string; suspendedAt: string | null }
 export type PageResponse<T> = { items: T[]; page: number; size: number; totalElements: number; totalPages: number }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readFields(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {}
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
+function readSuspension(value: unknown): Suspension | undefined {
+  if (!isRecord(value) || typeof value.reason !== 'string') return undefined
+  if (value.suspendedAt !== null && typeof value.suspendedAt !== 'string') return undefined
+  return { reason: value.reason, suspendedAt: value.suspendedAt }
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}, public suspension?: Suspension) {
     super(message)
@@ -40,7 +55,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   if (response.status === 204) return undefined as T
   const contentType = typeof response.headers?.get === 'function' ? response.headers.get('content-type') : null
   const isJson = contentType === null || /(?:application\/json|\+json)(?:\s*;|$)/i.test(contentType)
-  let body: any = null
+  let body: unknown = null
   if (isJson) {
     try { body = await response.json() }
     catch {
@@ -48,10 +63,10 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     }
   }
   if (!response.ok) {
-    const code = typeof body?.code === 'string' ? body.code : 'REQUEST_FAILED'
-    const message = typeof body?.message === 'string' ? body.message : `요청을 처리하지 못했습니다. (HTTP ${response.status})`
-    const fields = body?.fields && typeof body.fields === 'object' ? body.fields as Record<string, string> : {}
-    throw new ApiError(response.status, code, message, fields, body?.suspension)
+    const payload = isRecord(body) ? body : null
+    const code = typeof payload?.code === 'string' ? payload.code : 'REQUEST_FAILED'
+    const message = typeof payload?.message === 'string' ? payload.message : `요청을 처리하지 못했습니다. (HTTP ${response.status})`
+    throw new ApiError(response.status, code, message, readFields(payload?.fields), readSuspension(payload?.suspension))
   }
   if (!isJson) throw new ApiError(response.status, 'INVALID_RESPONSE', '서버가 JSON 형식이 아닌 응답을 반환했습니다.')
   return body as T

@@ -91,7 +91,7 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     <div className="ingestion-controls">
       <div><h2>{t('ingestionControls')}</h2><p>{history?.schedulingEnabled === false ? t('ingestionScheduleOff')
         : t('ingestionInterval', { minutes: formatNumber(intervalMinutes) })} {t('ingestionStartHint')}</p></div>
-      <button className="primary-button ingestion-start" disabled={running || history?.enabled === false} onClick={() => { void collect() }}>
+      <button type="button" className="primary-button ingestion-start" disabled={running || history?.enabled === false} onClick={() => { void collect() }}>
         {t(history?.enabled === false ? 'ingestionDisabled' : running ? 'ingestionPending' : 'ingestionStart')}
       </button>
     </div>
@@ -101,7 +101,7 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
       duplicate: formatNumber(result.duplicateCount), failed: formatNumber(result.failedCount),
     })}</p>}
     <div className="list-summary"><h2>{t('ingestionRunHistory')} <span>{formatNumber(history?.totalElements ?? 0)}</span></h2>
-      <button className="filter-button" disabled={loading} onClick={() => { void load(page) }}>{t('ingestionRefresh')}</button>
+      <button type="button" className="filter-button" disabled={loading} onClick={() => { void load(page) }}>{t('ingestionRefresh')}</button>
     </div>
     {loading && !history && <p className="news-state" role="status">{t('ingestionHistoryLoading')}</p>}
     {history && history.items.length === 0 && <p className="news-state">{t('ingestionHistoryEmpty')}</p>}

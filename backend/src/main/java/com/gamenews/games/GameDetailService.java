@@ -48,7 +48,7 @@ public class GameDetailService {
         var supporting = new ArrayList<CompanyView>();
         for (var relation : relations.findByGameIdOrderByIdAsc(id)) {
             var company = relation.getCompany();
-            var view = new CompanyView(company.getName(), SafeUrls.https(company.getWebsiteUrl(), 2048));
+            var view = new CompanyView(company.getName(), SafeUrls.https(company.getWebsiteUrl(), SafeUrls.MAX_URL_LENGTH));
             if (relation.isDeveloper()) developers.add(view);
             if (relation.isPublisher()) publishers.add(view);
             if (relation.isSupporting()) supporting.add(view);
@@ -58,7 +58,8 @@ public class GameDetailService {
         // 컨트롤러의 Steam 수집 경로를 거치지 않고 DB의 공개 기사만 조회한다.
         var latest = articles.listRequest(0, 5, id, null, "", null, false).page().items();
         return new Detail(id, game.getName(), game.getEnglishName(), game.getSteamAppId(), game.getIgdbId(), game.getSummary(), game.getReleaseDate(),
-            cover, GameMetadataFormatter.names(json, game.getGenres()), GameMetadataFormatter.names(json, game.getPlatforms()), SafeUrls.https(game.getOfficialUrl(), 2048),
+            cover, GameMetadataFormatter.names(json, game.getGenres()), GameMetadataFormatter.names(json, game.getPlatforms()),
+            SafeUrls.https(game.getOfficialUrl(), SafeUrls.MAX_URL_LENGTH),
             game.getIgdbSyncStatus(), game.getMetadataSource(), syncedAt,
             companies(developers, game.getSteamDevelopersJson()), companies(publishers, game.getSteamPublishersJson()), supporting, latest,
             prices.read(id, country), bookmarks.isBookmarked(id, userId));

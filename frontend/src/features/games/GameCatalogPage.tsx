@@ -56,21 +56,44 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
   function search(event: FormEvent) { event.preventDefault(); window.location.hash = listUrl(0, query) }
 
   return <main className="news-layout game-catalog-layout">
-    <div className="news-heading"><div><span className="eyebrow">{t('navGames')}</span><h1>{t('catalogTitle')}</h1><p>{t('catalogIntro')}</p></div></div>
+    <div className="news-heading">
+      <div>
+        <span className="eyebrow">{t('navGames')}</span>
+        <h1>{t('catalogTitle')}</h1>
+        <p>{t('catalogIntro')}</p>
+      </div>
+    </div>
     <form className="news-filters" role="search" onSubmit={search}>
-      <div className="news-search"><label htmlFor="catalog-search">{t('catalogSearch')}</label><div><input id="catalog-search" type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />
-        <button className="filter-button" type="submit">{t('catalogSearchButton')}</button></div></div>
+      <div className="news-search">
+        <label htmlFor="catalog-search">{t('catalogSearch')}</label>
+        <div>
+          <input id="catalog-search" type="search" maxLength={100} value={query}
+            onChange={event => setQuery(event.target.value)} />
+          <button className="filter-button" type="submit">{t('catalogSearchButton')}</button>
+        </div>
+      </div>
       <a className="text-button" href="#/articles">{t('catalogNewsLink')}</a>
       {token && <a className="text-button" href="#/my-page">{t('catalogBookmarksLink')}</a>}
     </form>
-    {ready && error && !(token && isAuthFailure(error)) ? <div className="news-state"><p className="error" role="alert">{showError(error, 'catalogError')}</p><button className="filter-button" type="button" onClick={refetch}>{t('retryAction')}</button></div>
+    {ready && error && !(token && isAuthFailure(error)) ? <div className="news-state">
+      <p className="error" role="alert">{showError(error, 'catalogError')}</p>
+      <button className="filter-button" type="button" onClick={refetch}>{t('retryAction')}</button>
+    </div>
       : !ready || loading || !data ? <p className="news-state" role="status">{t('catalogLoading')}</p> : <>
-        <div className="list-summary"><h2>{t('navGames')} <span>{formatNumber(data.totalElements)}</span></h2>{country && <span>{t('catalogRegion', { country: countryLabel(country, t) })}</span>}</div>
+        <div className="list-summary">
+          <h2>{t('navGames')} <span>{formatNumber(data.totalElements)}</span></h2>
+          {country && <span>{t('catalogRegion', { country: countryLabel(country, t) })}</span>}
+        </div>
         {data.items.some(game => cachedPriceNeedsRefresh(game.price)) && <p className="field-help">{t('cachedRegionHint')}</p>}
         {data.items.length ? <ul className="game-catalog-grid">{data.items.map(game => {
           const coverUrl = trustedThumbnail(game.coverUrl)
           return <li className="game-catalog-card" key={game.id}>
-          <a href={`#/games/${game.id}`} className="game-catalog-cover">{coverUrl ? <img src={coverUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} /> : <span aria-hidden="true">G.</span>}</a>
+          <a href={`#/games/${game.id}`} className="game-catalog-cover"
+            aria-label={t('catalogOpenGame', { name: localizedGameName(game, locale) })}>
+            {coverUrl ? <img src={coverUrl} alt="" loading="lazy" decoding="async"
+              referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />
+              : <span aria-hidden="true">G.</span>}
+          </a>
           <div className="game-catalog-content"><h3><a href={`#/games/${game.id}`}>{localizedGameName(game, locale)}</a></h3>
             <p className="field-help">{game.genres.join(' · ') || t('noGenres')}{game.releaseDate && ` · ${formatDate(game.releaseDate)}`}</p>
             <GamePriceSummary price={game.price} />
@@ -78,7 +101,10 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
             <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
               onChange={bookmarked => setData(current => current && { ...current, items: current.items.map(item => item.id === game.id ? { ...item, bookmarked } : item) })} />
           </div>
-        </li> })}</ul> : <div className="news-state"><p>{t(route.q ? 'catalogNoResults' : 'catalogEmpty')}</p>{route.q && <a className="text-button" href={listUrl(0, '')}>{t('catalogAll')}</a>}</div>}
+        </li> })}</ul> : <div className="news-state">
+          <p>{t(route.q ? 'catalogNoResults' : 'catalogEmpty')}</p>
+          {route.q && <a className="text-button" href={listUrl(0, '')}>{t('catalogAll')}</a>}
+        </div>}
         {(route.page > 0 || data.totalPages > 1) && <Pagination page={route.page} totalPages={data.totalPages}
           label={t('catalogPages')} hrefForPage={listUrl} />}
       </>}

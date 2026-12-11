@@ -140,9 +140,23 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const archiveEligible = Boolean(route.gameId || route.steamAppId) && !route.q.trim() && !route.onlyBookmarkedGames
   const lastPage = list && !pageMissing && (list.totalPages === 0 ? list.canLoadOlder : list.page + 1 >= list.totalPages)
   return <main className="news-layout">
-    <div className="news-heading"><div><span className="eyebrow">{t('gameNews')}</span><h1>{t(route.id ? 'articleDetailHeading' : 'articleListHeading')}</h1><p>{t('articleIntro')}</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
+    <div className="news-heading">
+      <div>
+        <span className="eyebrow">{t('gameNews')}</span>
+        <h1>{t(route.id ? 'articleDetailHeading' : 'articleListHeading')}</h1>
+        <p>{t('articleIntro')}</p>
+      </div>
+      <span className="news-mark" aria-hidden="true">G.</span>
+    </div>
     {!route.id && !route.invalid && <form className="news-filters" onSubmit={search} role="search">
-      <div className="news-search"><label htmlFor="article-search">{t('articleTitleSearch')}</label><div><input id="article-search" type="search" placeholder={t('articleSearchPlaceholder')} maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /><button type="submit" className="filter-button">{t('articleSearch')}</button></div></div>
+      <div className="news-search">
+        <label htmlFor="article-search">{t('articleTitleSearch')}</label>
+        <div>
+          <input id="article-search" type="search" placeholder={t('articleSearchPlaceholder')} maxLength={100}
+            value={query} onChange={event => setQuery(event.target.value)} />
+          <button type="submit" className="filter-button">{t('articleSearch')}</button>
+        </div>
+      </div>
       <div className="game-filter">
         <label htmlFor="game-filter">{t('articleGameFilter')}</label>
         <div className="game-filter-actions">
@@ -151,13 +165,19 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
             {games.map(game => <option key={game.id} value={game.id}>{localizedGameName(game, locale)}</option>)}
             {remoteGame && <option value={selectedGame}>{route.gameName || t('articleSteamGame', { id: route.steamAppId })}</option>}
           </select>
-          <button type="button" className="filter-button" aria-expanded={showSteamGames} aria-controls={showSteamGames ? 'steam-picker' : undefined} onClick={() => setShowSteamGames(value => !value)}>{t('articleSearchSteam')}</button>
+          <button type="button" className="filter-button" aria-expanded={showSteamGames}
+            aria-controls={showSteamGames ? 'steam-picker' : undefined}
+            onClick={() => setShowSteamGames(value => !value)}>
+            {t('articleSearchSteam')}
+          </button>
         </div>
         {selectedGameDetail && <a className="text-button selected-game-link" href={`#/games/${selectedGameDetail.id}`}>{t('articleSelectedGame')}</a>}
         {gamesError && <p className="field-help" role="status">{showError(gamesError, 'articleGameLoadError')}</p>}
       </div>
       <div className="interest-filter">{token ? <label>
-        <input type="checkbox" checked={route.onlyBookmarkedGames} onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} /> {t('articleBookmarkedOnly')}
+        <input type="checkbox" checked={route.onlyBookmarkedGames}
+          onChange={event => { window.location.hash = listUrl(0, route.q, route, event.target.checked) }} />
+        {t('articleBookmarkedOnly')}
       </label> : <a className="text-button" href="#/login">{t('articleBookmarkLoginLink')}</a>}</div>
     </form>}
     {showSteamGames && !route.id && !route.invalid && <SteamGamePicker onSelect={selectSteamGame} onClose={() => setShowSteamGames(false)} />}
@@ -167,17 +187,39 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
       <p className="error" role="alert">{error.status === 401 && !token && route.onlyBookmarkedGames
         ? t('articleBookmarkLoginRequired') : showError(error, 'articleLoadError')}</p>
       {error.status === 401 && !token && <a className="text-button" href="#/login">{t('articleLogin')}</a>}
-      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('articleRetry')}</button>}
+      {error.status !== 404 && <button type="button" className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('articleRetry')}</button>}
       {(route.id || route.invalid) && <a className="text-button" href={listUrl(route.page)}>{t('articleReturnToList')}</a>}
     </div>}
     {!loading && list && <>
       <div className="list-summary"><h2>{t('articlePublished')} <span>{formatNumber(list.totalElements)}</span></h2><span>{t('articleNewest')}</span></div>
-      {pageMissing ? <div className="news-state"><h2>{t('articlePageMissing')}</h2><a href={listUrl(0)} className="text-button">{t('articleFirstPage')}</a></div> : list.items.length === 0 ? <div className="news-state"><h2>{t(route.steamAppId && !route.q ? 'articleGameEmpty' : searched ? 'articleSearchEmpty' : 'articleListEmpty')}</h2><p>{t(searched ? 'articleSearchAgain' : 'articleListEmptyHint')}</p>{(searched || route.page > 0) && <a href="#/articles" className="text-button">{t('articleShowAll')}</a>}</div> : <div className="article-grid">{list.items.map(article => {
+      {pageMissing ? (
+        <div className="news-state">
+          <h2>{t('articlePageMissing')}</h2>
+          <a href={listUrl(0)} className="text-button">{t('articleFirstPage')}</a>
+        </div>
+      ) : list.items.length === 0 ? (
+        <div className="news-state">
+          <h2>{t(route.steamAppId && !route.q ? 'articleGameEmpty' : searched ? 'articleSearchEmpty' : 'articleListEmpty')}</h2>
+          <p>{t(searched ? 'articleSearchAgain' : 'articleListEmptyHint')}</p>
+          {(searched || route.page > 0) && <a href="#/articles" className="text-button">{t('articleShowAll')}</a>}
+        </div>
+      ) : <div className="article-grid">{list.items.map(article => {
         const thumbnailUrl = trustedThumbnail(article.thumbnailUrl)
         return <article className="article-card" key={article.id}>
-        {thumbnailUrl && <img key={article.thumbnailUrl} className="article-thumbnail" src={thumbnailUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta">{article.game ? <a className="game-label" href={`#/games/${article.game.id}`}>{localizedGameName(article.game, locale)}</a> : <span className="game-label unclassified">{t('articleUnclassified')}</span>}</div>
-        <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3><p>{article.excerpt}</p><div className="article-card-footer"><span>{article.source.name}</span><time dateTime={article.publishedAt}>{formatDateTime(article.publishedAt)}</time></div>
+          {thumbnailUrl && <img key={article.thumbnailUrl} className="article-thumbnail" src={thumbnailUrl} alt=""
+            loading="lazy" decoding="async" referrerPolicy="no-referrer"
+            onError={event => { event.currentTarget.hidden = true }} />}
+          <div className="article-card-meta">
+            {article.game
+              ? <a className="game-label" href={`#/games/${article.game.id}`}>{localizedGameName(article.game, locale)}</a>
+              : <span className="game-label unclassified">{t('articleUnclassified')}</span>}
+          </div>
+          <h3><a href={`#/articles/${article.id}${route.search}`}>{article.title}</a></h3>
+          <p>{article.excerpt}</p>
+          <div className="article-card-footer">
+            <span>{article.source.name}</span>
+            <time dateTime={article.publishedAt}>{formatDateTime(article.publishedAt)}</time>
+          </div>
       </article> })}</div>}
       {!pageMissing && list.totalPages > 1 && <Pagination page={list.page} totalPages={list.totalPages}
         label={t('articlePagination')} hrefForPage={page => listUrl(page)} />}
@@ -192,9 +234,19 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
     {!loading && detail && <>
       <a href={listUrl(route.page)} className="back-to-list">{t('articleBackToList')}</a>
       <article className="article-detail">
-        {!duplicateThumbnail && detailThumbnail && <img key={detail.thumbnailUrl} className="detail-thumbnail" src={detailThumbnail} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="article-card-meta">{detail.game ? <a className="game-label" href={`#/games/${detail.game.id}`}>{localizedGameName(detail.game, locale)}</a> : <span className="game-label unclassified">{t('articleUnclassified')}</span>}</div>
-        <h2>{detail.title}</h2><div className="detail-meta"><span>{detail.source.name}</span><time dateTime={detail.publishedAt}>{formatDateTime(detail.publishedAt, true)}</time></div>
+        {!duplicateThumbnail && detailThumbnail && <img key={detail.thumbnailUrl} className="detail-thumbnail"
+          src={detailThumbnail} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+          onError={event => { event.currentTarget.hidden = true }} />}
+        <div className="article-card-meta">
+          {detail.game
+            ? <a className="game-label" href={`#/games/${detail.game.id}`}>{localizedGameName(detail.game, locale)}</a>
+            : <span className="game-label unclassified">{t('articleUnclassified')}</span>}
+        </div>
+        <h2>{detail.title}</h2>
+        <div className="detail-meta">
+          <span>{detail.source.name}</span>
+          <time dateTime={detail.publishedAt}>{formatDateTime(detail.publishedAt, true)}</time>
+        </div>
         {richBody ? <SteamBbcodeRenderer key={`body:${detail.id}`} bbcode={richBody} parsedNodes={richNodes ?? undefined} /> : <div className="article-body">{detail.body}</div>}
         {link && <a href={link} target="_blank" rel="noopener noreferrer" className="original-link">{t('articleViewOriginal')}</a>}
         <ArticleReactions key={`reactions:${detail.id}`} articleId={detail.id} token={token} onAuthFailure={onSessionExpired} />

@@ -28,7 +28,7 @@ class SteamNewsItemMapper {
         var date = item.get("date");
         if (date == null || !date.isIntegralNumber() || !date.canConvertToLong() || date.asLong() <= 0) throw invalid();
         String url = text(item, "url");
-        if (!SafeUrls.steamArticle(url, 2048)) throw invalid();
+        if (!SafeUrls.steamArticle(url, SafeUrls.MAX_URL_LENGTH)) throw invalid();
 
         var clean = content.clean(text(item, "contents"));
         return store.store(new ArticleStore.Draft(source.getId(), game.getId(), gid.asText(), content.title(text(item, "title")),

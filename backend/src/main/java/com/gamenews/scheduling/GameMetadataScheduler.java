@@ -3,7 +3,6 @@ package com.gamenews.scheduling;
 import com.gamenews.games.GameRepository;
 import com.gamenews.games.GameMetadataEnrichmentService;
 import com.gamenews.sync.StartupSyncOrchestrator;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,11 +24,16 @@ class GameMetadataScheduler {
         this.orchestrator = orchestrator;
     }
 
-    @Scheduled(initialDelay = 12, fixedDelay = 12, timeUnit = TimeUnit.HOURS)
+    @Scheduled(initialDelayString = "${sync.pipeline.game-details.initial-delay-ms:43200000}",
+        fixedDelayString = "${sync.pipeline.game-details.interval-ms:43200000}")
     void refresh() {
-        orchestrator.runScheduled(() -> {
-            var result = metadata.syncTargets(games.findRegisteredIds(), true);
-            logger.info("게임 상세 예약 동기화 완료 (정보 확인 {}, 실패 {})", result.available(), result.failed());
-        });
+        try {
+            orchestrator.runScheduled(() -> {
+                var result = metadata.syncTargets(games.findRegisteredIds(), true);
+                logger.info("게임 상세 예약 동기화 완료 (정보 확인 {}, 실패 {})", result.available(), result.failed());
+            });
+        } catch (RuntimeException error) {
+            logger.warn("게임 상세 예약 동기화 실행 실패 ({})", error.getClass().getSimpleName(), error);
+        }
     }
 }

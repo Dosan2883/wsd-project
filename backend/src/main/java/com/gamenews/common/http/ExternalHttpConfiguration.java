@@ -1,5 +1,6 @@
 package com.gamenews.common.http;
 
+import com.gamenews.common.Limits;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +16,6 @@ class ExternalHttpConfiguration {
 
     @Bean
     ExternalHttpSupport externalHttpSupport(HttpClient externalHttpClient) {
-        return new ExternalHttpSupport(externalHttpClient, 10000, 2, 4 * 1024 * 1024);
+        return new ExternalHttpSupport(externalHttpClient, 10000, 2, Limits.MAX_EXTERNAL_RESPONSE_BYTES);
     }
 }

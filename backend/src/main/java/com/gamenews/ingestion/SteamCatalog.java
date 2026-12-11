@@ -9,6 +9,7 @@ import com.gamenews.common.api.ApiException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SteamCatalog {
+    private static final Logger logger = LoggerFactory.getLogger(SteamCatalog.class);
+
     public record Seed(long appId, String name) {}
     record Registration(Game game, boolean created) {}
     public static final List<Seed> GAMES = List.of(new Seed(730, "Counter-Strike 2"), new Seed(570, "Dota 2"),
@@ -77,7 +80,7 @@ public class SteamCatalog {
             try {
                 popular = storeSearch.search("", page);
             } catch (ApiException error) {
-                LoggerFactory.getLogger(getClass()).warn("Steam 인기 게임 목록 조회 실패 (페이지 {}, {})", page, error.code());
+                logger.warn("Steam 인기 게임 목록 조회 실패 (페이지 {}, {})", page, error.code());
                 continue;
             }
             for (var candidate : popular.items()) {

@@ -18,10 +18,10 @@ public class ArticleStore {
                         @NotBlank @Size(max = 128) String externalId,
                         @NotBlank @Size(max = 300) String title,
                         @NotBlank @Size(max = 100000) String body,
-                        @NotBlank @Size(max = 2048) String originalUrl,
+                        @NotBlank @Size(max = SafeUrls.MAX_URL_LENGTH) String originalUrl,
                         @NotNull Instant publishedAt,
                         @NotBlank @Size(max = 600) String excerpt,
-                        @Size(max = 2048) String thumbnailUrl,
+                        @Size(max = SafeUrls.MAX_URL_LENGTH) String thumbnailUrl,
                         @Size(max = 200000) String bodyBbcode,
                         @NotNull Article.BodyFormat bodyFormat) {}
     public record Stored(Long id, boolean created) {}
@@ -46,8 +46,8 @@ public class ArticleStore {
             || (draft.bodyBbcode() != null && draft.bodyBbcode().isBlank())) {
             throw invalid();
         }
-        if (SafeUrls.httpOrHttps(draft.originalUrl(), 2048) == null) throw invalid();
-        if (draft.thumbnailUrl() != null && SafeUrls.https(draft.thumbnailUrl(), 2048) == null) throw invalid();
+        if (SafeUrls.httpOrHttps(draft.originalUrl(), SafeUrls.MAX_URL_LENGTH) == null) throw invalid();
+        if (draft.thumbnailUrl() != null && SafeUrls.https(draft.thumbnailUrl(), SafeUrls.MAX_URL_LENGTH) == null) throw invalid();
         var existing = articles.findBySourceIdAndExternalId(draft.sourceId(), draft.externalId());
         if (existing.isPresent()) return duplicate(existing.get(), draft);
         var source = sources.findById(draft.sourceId()).orElseThrow(ArticleStore::invalid);

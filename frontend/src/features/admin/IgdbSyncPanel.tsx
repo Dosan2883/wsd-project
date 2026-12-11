@@ -37,7 +37,7 @@ export default function IgdbSyncPanel({ token, onAuthFailure }: { token: string;
 
   return <section className="igdb-sync-section" aria-labelledby="igdb-sync-title">
     <div className="ingestion-controls"><div><h2 id="igdb-sync-title">{t('igdbTitle')}</h2><p>{t('igdbIntro')}</p></div>
-      <button className="primary-button ingestion-start" disabled={pending} onClick={() => { void sync() }}>{t(pending ? 'igdbPending' : 'igdbSync')}</button>
+      <button type="button" className="primary-button ingestion-start" disabled={pending} onClick={() => { void sync() }}>{t(pending ? 'igdbPending' : 'igdbSync')}</button>
     </div>
     {error && <p className="error" role="alert">{showError(error, 'igdbSyncError')}</p>}
     {result && <div className="notice" role="status"><p>{t('igdbResult', {

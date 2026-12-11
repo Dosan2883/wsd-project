@@ -1,9 +1,10 @@
 package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.*;
-import com.gamenews.common.text.TextExcerpt;
-import com.gamenews.common.http.ExternalHttpSupport;
+import com.gamenews.common.Limits;
 import com.gamenews.common.SafeUrls;
+import com.gamenews.common.http.ExternalHttpSupport;
+import com.gamenews.common.text.TextExcerpt;
 import java.net.URI;
 import java.net.http.*;
 import java.time.*;
@@ -26,7 +27,7 @@ public class IgdbClient implements IgdbGateway {
 
     public IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter) {
         this(json, properties, tokens, limiter, ENDPOINT,
-            new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(), 4 * 1024 * 1024));
+            new ExternalHttpSupport(properties.getTimeoutMs(), properties.getMaxRetries(), Limits.MAX_EXTERNAL_RESPONSE_BYTES));
     }
     @Autowired
     public IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter,
@@ -39,14 +40,19 @@ public class IgdbClient implements IgdbGateway {
     }
     IgdbClient(ObjectMapper json, IgdbProperties properties, TwitchTokenProvider tokens, IgdbRateLimiter limiter,
                URI endpoint, ExternalHttpSupport http, BiConsumer<String, JsonNode> responseRecorder) {
-        this.json = json; this.properties = properties; this.tokens = tokens; this.limiter = limiter;
-        this.endpoint = endpoint; this.http = http; this.responseRecorder = responseRecorder;
+        this.json = json;
+        this.properties = properties;
+        this.tokens = tokens;
+        this.limiter = limiter;
+        this.endpoint = endpoint;
+        this.http = http;
+        this.responseRecorder = responseRecorder;
     }
     @Override public boolean available() { return properties.available(); }
 
     @Override public Map<Long, Metadata> fetch(List<Long> steamAppIds) {
         if (!available()) throw new IgdbException("IGDB 동기화가 비활성화되었거나 인증 설정이 없습니다.");
-        if (steamAppIds == null || steamAppIds.stream().anyMatch(id -> id == null || id <= 0 || id > 4294967295L)) {
+        if (steamAppIds == null || steamAppIds.stream().anyMatch(id -> id == null || id <= 0 || id > Limits.MAX_STEAM_APP_ID)) {
             throw new IgdbException("Steam 게임 번호가 올바르지 않습니다.");
         }
         var result = new LinkedHashMap<Long, Metadata>();
@@ -114,7 +120,7 @@ public class IgdbClient implements IgdbGateway {
                 .header("Accept", "application/json").header("Content-Type", "text/plain")
                 .POST(HttpRequest.BodyPublishers.ofString(query)).build();
             HttpResponse<byte[]> response;
-            try { response = http.send(request, limiter::acquire, properties.getMaxRetries(), 4 * 1024 * 1024); }
+            try { response = http.send(request, limiter::acquire, properties.getMaxRetries(), Limits.MAX_EXTERNAL_RESPONSE_BYTES); }
             catch (ExternalHttpSupport.FetchException error) { throw new IgdbException(error.getMessage()); }
             if (response.statusCode() == 401) {
                 tokens.invalidate(token);
@@ -206,6 +212,6 @@ public class IgdbClient implements IgdbGateway {
         return steam;
     }
     private static String safeHttps(String url) {
-        return SafeUrls.https(url, 2048);
+        return SafeUrls.https(url, SafeUrls.MAX_URL_LENGTH);
     }
 }

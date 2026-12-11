@@ -79,13 +79,18 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
     {ready && error && <section className="news-state">
       <h1>{t(error.status === 404 ? 'detailMissingTitle' : 'detailErrorTitle')}</h1>
       <p className="error" role="alert">{showError(error, 'detailError')}</p>
-      {error.status !== 404 && <button className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('retryAction')}</button>}
+      {error.status !== 404 && <button type="button" className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('retryAction')}</button>}
     </section>}
     {ready && !loading && game && <>
       <article className="game-detail-card">
         <header className="game-detail-header">
-          {cover && failedCover !== cover ? <img className="game-cover" src={cover} alt={t('detailCover', { name: title })} referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
-            : <div className="game-cover game-cover-placeholder" role="img" aria-label={t('detailCoverMissingLabel')}><span aria-hidden="true">G.</span><span>{t('detailCoverMissing')}</span></div>}
+          {cover && failedCover !== cover
+            ? <img className="game-cover" src={cover} alt={t('detailCover', { name: title })}
+              referrerPolicy="no-referrer" decoding="async" onError={() => setFailedCover(cover)} />
+            : <div className="game-cover game-cover-placeholder" role="img" aria-label={t('detailCoverMissingLabel')}>
+              <span aria-hidden="true">G.</span>
+              <span>{t('detailCoverMissing')}</span>
+            </div>}
           <div className="game-detail-heading"><span className="eyebrow">{t('detailLabel')}</span><h1>{title}</h1>
             <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
               onChange={bookmarked => setGame(current => current?.id === game.id ? { ...current, bookmarked } : current)} />
@@ -95,13 +100,17 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
               {storeLink && <a className="filter-button" href={storeLink} target="_blank" rel="noopener noreferrer">{t('detailSteam')}</a>}
               {officialLink && <a className="filter-button" href={officialLink} target="_blank" rel="noopener noreferrer">{t('detailOfficial')}</a>}
             </div>
-            {game.syncedAt && Number.isFinite(Date.parse(game.syncedAt)) && <p className="game-updated">{t('detailUpdated')} <time dateTime={game.syncedAt}>{formatDateTime(game.syncedAt, true)}</time></p>}
+            {game.syncedAt && Number.isFinite(Date.parse(game.syncedAt)) && <p className="game-updated">
+              {t('detailUpdated')} <time dateTime={game.syncedAt}>{formatDateTime(game.syncedAt, true)}</time>
+            </p>}
           </div>
         </header>
         <dl className="game-metadata">
           <div><dt>{t('detailRelease')}</dt><dd>{game.releaseDate ? <time dateTime={game.releaseDate}>{formatDate(game.releaseDate)}</time> : t('infoMissing')}</dd></div>
           <div><dt>{t('detailGenre')}</dt><dd>{game.genres.length ? game.genres.map(genre => <span className="badge" key={genre}>{genre}</span>) : t('infoMissing')}</dd></div>
-          <div><dt>{t('detailPlatform')}</dt><dd>{game.platforms.length ? game.platforms.map(platform => <span className="badge" key={platform}>{platform}</span>) : t('infoMissing')}</dd></div>
+          <div><dt>{t('detailPlatform')}</dt><dd>{game.platforms.length
+            ? game.platforms.map(platform => <span className="badge" key={platform}>{platform}</span>)
+            : t('infoMissing')}</dd></div>
         </dl>
         <section className="game-summary"><h2>{t('detailSummary')}</h2><p>{game.summary?.trim() || t('infoMissing')}</p></section>
         <div className="game-companies">
@@ -112,7 +121,10 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
       </article>
       <GamePriceCard key={game.id} data={game.price} />
       <section className="game-latest-news" aria-labelledby="game-latest-title">
-        <div className="list-summary"><h2 id="game-latest-title">{t('detailLatest')}</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('detailAllNews')}</a></div>
+        <div className="list-summary">
+          <h2 id="game-latest-title">{t('detailLatest')}</h2>
+          <a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('detailAllNews')}</a>
+        </div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>
           <h3><a href={`#/articles/${article.id}?gameId=${game.id}`}>{article.title}</a></h3>
           <p>{article.excerpt}</p><div><span>{article.source.name}</span><time dateTime={article.publishedAt}>{formatDateTime(article.publishedAt)}</time></div>

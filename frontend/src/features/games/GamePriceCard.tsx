@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { safeHttpsLink } from '../../shared/articles'
+import { countryLabel } from '../../shared/contexts/RegionContext'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import type { Translate } from '../../shared/i18n/types'
 
@@ -92,7 +93,7 @@ function StoreOffers({ offers }: { offers: StoreOffer[] }) {
   return <section className="game-store-prices" aria-labelledby={heading}>
     <h3 id={heading}>{t('offerHeading')}</h3>
     <p className="field-help">{t('offerPurchaseHint')}</p>
-    <div className="game-store-scroll" role="region" aria-labelledby={heading} tabIndex={0}>
+    <div className="game-store-scroll" role="region" aria-label={t('offerHeading')} tabIndex={0}>
       <table aria-labelledby={heading}>
         <thead><tr>
           <th scope="col">{t('priceShop')}</th><th scope="col">{t('offerCurrent')}</th>
@@ -151,7 +152,7 @@ export default function GamePriceCard({ data }: { data: GamePrice }) {
         {typeof price.historicalLow === 'number' && Number.isFinite(price.historicalLow) && price.historicalLow >= 0
           && price.historicalLowCurrency && /^[A-Z]{3}$/.test(price.historicalLowCurrency)
           && <div><dt>{t('priceHistoryLow')}</dt><dd>{formatCurrency(price.historicalLow, price.historicalLowCurrency)}</dd></div>}
-        <div><dt>{t('priceCountry')}</dt><dd>{price.country}</dd></div>
+        <div><dt>{t('priceCountry')}</dt><dd>{countryLabel(price.country, t)}</dd></div>
         <div><dt>{t('priceCurrency')}</dt><dd>{price.currency}</dd></div>
         {updatedAt && <div><dt>{t('priceUpdated')}</dt><dd><time dateTime={price.fetchedAt ?? undefined}>{updatedAt}</time></dd></div>}
       </dl>

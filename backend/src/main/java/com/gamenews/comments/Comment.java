@@ -45,8 +45,23 @@ public class Comment {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    void edit(String body) { this.body = body; updatedAt = Instant.now(); }
-    void delete() { status = Status.DELETED; updatedAt = Instant.now(); }
-    public void hide() { status = Status.HIDDEN; updatedAt = Instant.now(); }
-    public void restore() { status = Status.ACTIVE; updatedAt = Instant.now(); }
+    void edit(String body) {
+        this.body = body;
+        updatedAt = Instant.now();
+    }
+
+    void delete() {
+        status = Status.DELETED;
+        updatedAt = Instant.now();
+    }
+
+    public void hide() {
+        status = Status.HIDDEN;
+        updatedAt = Instant.now();
+    }
+
+    public void restore() {
+        status = Status.ACTIVE;
+        updatedAt = Instant.now();
+    }
 }

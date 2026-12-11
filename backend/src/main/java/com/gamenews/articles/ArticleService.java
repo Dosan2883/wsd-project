@@ -33,7 +33,10 @@ public class ArticleService {
 
     private final ArticleRepository articles;
     private final GameRepository games;
-    public ArticleService(ArticleRepository articles, GameRepository games) { this.articles = articles; this.games = games; }
+    public ArticleService(ArticleRepository articles, GameRepository games) {
+        this.articles = articles;
+        this.games = games;
+    }
 
     private ArticlePage list(int page, int size, Long gameId, Long steamAppId, String query, Long bookmarkedByUserId) {
         String pattern = SearchPatterns.contains(query);

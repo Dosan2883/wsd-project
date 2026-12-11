@@ -24,7 +24,7 @@
 
 | 메서드·경로 | 응답 |
 | --- | --- |
-| `GET /api/articles?page=0&size=20&steamAppId=105600&gameName=Terraria` | 필요 시 선택 게임을 수집한 뒤 `items`, `page`, `size`, `totalElements`, `totalPages` 반환 |
+| `GET /api/articles?page=0&size=20&steamAppId=105600&gameId=12&q=patch&onlyBookmarkedGames=false` | 필요 시 선택 Steam 게임을 수집한 뒤 `items`, `page`, `size`, `totalElements`, `totalPages`, 과거 뉴스 상태 반환 |
 | `GET /api/articles/{id}` | `id`, `title`, `body`, `bodyFormat`, `bodyBbcode`, `game`, `source`, `originalUrl`, `publishedAt`, `createdAt`, `demo` |
 | `GET /api/games` | 내부 ID·게임명·Steam AppID 목록 |
 | `GET /api/games/steam?q=Terraria&page=0` | Steam 게임명·AppID, 페이지 정보. Steam 상점 조회 실패 시 503 |
@@ -73,7 +73,7 @@ V17은 게임별 수집 시각과 소진 상태를 저장합니다. 첫 요청�
 
 ### 개발자 직접 확인
 
-계획의 AI 검증 금지 원칙에 따라 아래 테스트·빌드·서버·마이그레이션·화면 확인은 실행하지 않았습니다. 테스트 코드는 개발자가 직접 실행하고 결과를 판정해야 합니다.
+자동화 테스트와 프로덕션 빌드는 리팩토링 단계의 검증 게이트에서 실행합니다. 아래 절차는 실 Steam 데이터와 브라우저 동작을 확인할 때 사용합니다.
 
 ```powershell
 cd backend
@@ -87,7 +87,7 @@ npm run build
 2. Baldur's Gate 3·CS2 등의 공지를 재수집하여 중복 집계가 유지되면서 BBCode만 채워지는지 확인합니다. 숨기거나 분류를 정정한 기사도 같은 상태여야 합니다.
 3. 상세 화면에서 제목·강조·목록·표·이미지·Steam 영상·YouTube 프리뷰를 확인합니다. 프리뷰 버튼을 누르기 전에는 YouTube iframe이 없어야 합니다.
 4. 캐러셀·스포일러·접기 버튼을 키보드와 마우스로 조작하고, 이미지 실패·모바일 표 넘침·대표 썸네일 중복 억제를 확인합니다.
-5. 악성 URL·원시 스크립트·중첩 상한·깨진 태그·이스케이프 대괄호가 포함된 회귀 테스트를 확인합니다. 기존 평문 기사·목록·신고·좋아요·댓글도 유지되어야 합니다.
+5. 자동화 테스트에서 악성 URL·원시 스크립트·중첩 상한·깨진 태그·이스케이프 대괄호 회귀를 확인합니다. 기존 평문 기사·목록·신고·좋아요·댓글도 유지되어야 합니다.
 
 ## 뉴스 좋아요·게임 즐겨찾기·마이페이지
 

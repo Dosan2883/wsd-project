@@ -1,5 +1,6 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.common.SafeUrls;
 import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -278,7 +279,8 @@ final class SteamBbcodeNormalizer {
     }
 
     private static String safeLink(String value) {
-        if (value == null || value.isBlank() || value.length() > 2048 || value.chars().anyMatch(Character::isISOControl)) return null;
+        if (value == null || value.isBlank() || value.length() > SafeUrls.MAX_URL_LENGTH
+            || value.chars().anyMatch(Character::isISOControl)) return null;
         try {
             var uri = URI.create(value.strip());
             return ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))

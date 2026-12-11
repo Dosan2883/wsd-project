@@ -51,7 +51,10 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
           {countries.map(option => <option key={option.code} value={option.code}>{countryLabel(option.code, t)} · {option.currency}</option>)}
         </select>
       </label>}
-      <button className="primary-button ingestion-start" disabled={pending || !ready} onClick={() => { void sync() }}>{t(pending ? 'priceSyncPending' : 'priceSyncStart')}</button>
+      <button type="button" className="primary-button ingestion-start" disabled={pending || !ready}
+        onClick={() => { void sync() }}>
+        {t(pending ? 'priceSyncPending' : 'priceSyncStart')}
+      </button>
     </div>
     {error && <p className="error" role="alert">{showError(error, 'priceSyncError')}</p>}
     {completed && <div className="notice" role="status">

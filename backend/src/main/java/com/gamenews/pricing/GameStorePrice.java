@@ -1,5 +1,6 @@
 package com.gamenews.pricing;
 
+import com.gamenews.common.SafeUrls;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.games.GameMetadataFormatter;
 import jakarta.persistence.*;
@@ -32,7 +33,7 @@ public class GameStorePrice {
     private String drmJson;
     @Column(name = "expiry_at")
     private Instant expiryAt;
-    @Column(name = "deal_url", nullable = false, length = 2048)
+    @Column(name = "deal_url", nullable = false, length = SafeUrls.MAX_URL_LENGTH)
     private String dealUrl;
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;

@@ -1,7 +1,7 @@
 package com.gamenews.articles;
 
+import com.gamenews.common.SafeUrls;
 import com.gamenews.games.Game;
-
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -27,7 +27,7 @@ public class Article {
     private String bodyBbcode;
     @Enumerated(EnumType.STRING) @Column(name = "body_format", nullable = false, length = 16)
     private BodyFormat bodyFormat = BodyFormat.PLAIN;
-    @Column(name = "original_url", nullable = false, length = 2048)
+    @Column(name = "original_url", nullable = false, length = SafeUrls.MAX_URL_LENGTH)
     private String originalUrl;
     @Column(name = "published_at", nullable = false)
     private Instant publishedAt;
@@ -37,7 +37,7 @@ public class Article {
     private Status status;
     @Column(nullable = false, length = 600)
     private String excerpt;
-    @Column(name = "thumbnail_url", length = 2048)
+    @Column(name = "thumbnail_url", length = SafeUrls.MAX_URL_LENGTH)
     private String thumbnailUrl;
     @Version @Column(nullable = false)
     private long version;

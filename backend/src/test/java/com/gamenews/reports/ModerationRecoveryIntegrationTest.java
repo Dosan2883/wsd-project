@@ -247,8 +247,8 @@ class ModerationRecoveryIntegrationTest {
         long originalActionId = history().path("items").get(0).path("id").asLong();
         jdbc.execute("ALTER TABLE moderation_actions ADD CONSTRAINT reject_restore_for_test CHECK (action <> 'RESTORE_ARTICLE')");
         try {
-            assertThatThrownBy(() -> mvc.perform(operation("/api/admin/articles/" + articleId + "/restore", adminToken, 1, originalActionId)))
-                .hasRootCauseInstanceOf(org.h2.jdbc.JdbcSQLIntegrityConstraintViolationException.class);
+            mvc.perform(operation("/api/admin/articles/" + articleId + "/restore", adminToken, 1, originalActionId))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
             var article = articles.findById(articleId).orElseThrow();
             assertThat(article.getStatus().name()).isEqualTo("HIDDEN");
             assertThat(article.getVersion()).isEqualTo(1);

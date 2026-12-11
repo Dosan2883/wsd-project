@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Service;
 /** Coordinates single-flight Steam requests and turns returned items into stored news. */
 @Service
 class SteamAppCollector {
+    private static final Logger logger = LoggerFactory.getLogger(SteamAppCollector.class);
+
     private record FlightKey(long appId, Long endDate) {}
 
     private final SteamCatalog catalog;
@@ -65,7 +68,7 @@ class SteamAppCollector {
             flight.complete(result);
             if (onDemand && result.createdGame) events.publishEvent(new SteamGameRegistered(result.gameId));
             if (onDemand && result.failed > 0) {
-                LoggerFactory.getLogger(getClass()).warn("AppID {} 즉시 수집 실패 항목 {}건: {}", appId, result.failed, result.errors.getFirst());
+                logger.warn("AppID {} 즉시 수집 실패 항목 {}건: {}", appId, result.failed, result.errors.getFirst());
             }
             return result;
         } catch (RuntimeException | Error error) {

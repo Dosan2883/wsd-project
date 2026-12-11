@@ -10,12 +10,15 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.LongConsumer;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
 class SteamBatchIngestionService {
+    private static final Logger logger = LoggerFactory.getLogger(SteamBatchIngestionService.class);
+
     private record ArchivePage(Game game, long endDate, int firstPageSize) {}
 
     private static final int STARTUP_REFRESH_COUNT = 10;
@@ -80,7 +83,7 @@ class SteamBatchIngestionService {
                 work.accept(batch);
             } catch (RuntimeException error) {
                 batch.totals.fail("Steam 전체 수집을 계속 진행하지 못했습니다.");
-                LoggerFactory.getLogger(getClass()).warn("Steam 전체 수집 중단 ({})", error.getClass().getSimpleName());
+                logger.warn("Steam 전체 수집 중단 ({})", error.getClass().getSimpleName(), error);
             }
             var totals = batch.totals;
             var status = totals.failed == 0 && !batch.incomplete ? IngestionRun.Status.SUCCESS
@@ -105,7 +108,7 @@ class SteamBatchIngestionService {
         } catch (RuntimeException error) {
             batch.incomplete = true;
             batch.totals.note("기존 Steam 기사 재정제를 계속 진행하지 못했습니다.");
-            LoggerFactory.getLogger(getClass()).warn("Steam 기사 재정제 중단 ({})", error.getClass().getSimpleName());
+            logger.warn("Steam 기사 재정제 중단 ({})", error.getClass().getSimpleName(), error);
         }
 
         var orderedGames = catalog.allGames().stream().sorted(Comparator.comparingInt(SteamBatchIngestionService::seedPriority)).toList();

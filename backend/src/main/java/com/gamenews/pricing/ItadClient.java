@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.gamenews.common.http.ExternalHttpSupport;
 import com.gamenews.common.SafeUrls;
+import com.gamenews.common.Limits;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ItadClient implements ItadGateway {
-    private static final int MAX_LOOKUP_BODY_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_LOOKUP_BODY_BYTES = Limits.MAX_EXTERNAL_RESPONSE_BYTES;
     private static final int MAX_PRICE_BODY_BYTES = 16 * 1024 * 1024;
     private static final URI API_ROOT = URI.create("https://api.isthereanydeal.com/");
     private static final String STEAM_LOOKUP = "lookup/id/shop/61/v1";
@@ -64,7 +65,7 @@ public class ItadClient implements ItadGateway {
     }
 
     private Map<Long, String> lookupSteamIds(List<Long> appIds, int timeoutMs, int maxRetries) {
-        if (appIds == null || appIds.stream().anyMatch(id -> id == null || id < 1 || id > 4294967295L)) {
+        if (appIds == null || appIds.stream().anyMatch(id -> id == null || id < 1 || id > Limits.MAX_STEAM_APP_ID)) {
             throw new ItadException("Steam 게임 번호가 올바르지 않습니다.");
         }
         var uniqueIds = appIds.stream().distinct().toList();
@@ -235,7 +236,7 @@ public class ItadClient implements ItadGateway {
     }
 
     private static String dealUrl(JsonNode value) {
-        String text = text(value, 2048);
-        return SafeUrls.https(text, 2048);
+        String text = text(value, SafeUrls.MAX_URL_LENGTH);
+        return SafeUrls.https(text, SafeUrls.MAX_URL_LENGTH);
     }
 }

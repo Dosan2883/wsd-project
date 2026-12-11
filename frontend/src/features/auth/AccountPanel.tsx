@@ -18,12 +18,12 @@ export default function AccountPanel({ session, pending, notice, adminMessage, e
       <div><dt>{t('accountStatus')}</dt><dd>{t(session.user.status === 'ACTIVE' ? 'accountActive' : 'accountSuspended')}</dd></div>
       <div><dt>{t('accountJoined')}</dt><dd><time dateTime={session.user.createdAt}>{formatDate(session.user.createdAt)}</time></dd></div>
     </dl>
-    <button className="primary-button" disabled={pending} onClick={onRefresh}>
+    <button type="button" className="primary-button" disabled={pending} onClick={onRefresh}>
       {t(pending ? 'accountChecking' : 'accountRefresh')}<span aria-hidden="true">↻</span>
     </button>
     {session.user.role === 'ADMIN' && <>
       <p className="field-help">{t('accountAdminHelp')}</p>
-      <button className="primary-button" disabled={pending} onClick={onCheckAdmin}>
+      <button type="button" className="primary-button" disabled={pending} onClick={onCheckAdmin}>
         {t(pending ? 'accountChecking' : 'accountAdminCheck')}<span aria-hidden="true">↗</span>
       </button>
       {adminMessage && <p className="notice" role="status">{adminMessage}</p>}

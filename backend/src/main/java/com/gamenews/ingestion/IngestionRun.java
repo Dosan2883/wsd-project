@@ -23,11 +23,19 @@ public class IngestionRun {
     @Version @Column(nullable = false) private long version;
     protected IngestionRun() {}
     public IngestionRun(Source source, Trigger trigger) {
-        this.source = source; this.trigger = trigger; this.startedAt = Instant.now(); this.status = Status.RUNNING;
+        this.source = source;
+        this.trigger = trigger;
+        this.startedAt = Instant.now();
+        this.status = Status.RUNNING;
     }
     public void finish(Status status, int fetched, int saved, int duplicates, int failed, String error) {
-        this.status = status; this.fetchedCount = fetched; this.savedCount = saved;
-        this.duplicateCount = duplicates; this.failedCount = failed; this.errorSummary = error; this.finishedAt = Instant.now();
+        this.status = status;
+        this.fetchedCount = fetched;
+        this.savedCount = saved;
+        this.duplicateCount = duplicates;
+        this.failedCount = failed;
+        this.errorSummary = error;
+        this.finishedAt = Instant.now();
     }
     public Long getId() { return id; }
     public Source getSource() { return source; }

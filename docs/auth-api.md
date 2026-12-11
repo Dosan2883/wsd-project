@@ -49,11 +49,15 @@
 | 400 | `VALIDATION_ERROR` | 필드 오류 (`fields`에 메시지) |
 | 400 | `INVALID_PASSWORD` | 바이트 길이/공백 비밀번호 오류 |
 | 400 | `INVALID_REQUEST` | 잘못된 JSON·허용하지 않은 필드 |
+| 400 | `INVALID_PARAMETER` | 잘못되거나 누락된 요청 매개변수 |
 | 401 | `INVALID_CREDENTIALS` | 잘못된 로그인 자격 |
 | 401 | `UNAUTHENTICATED` | 인증 누락·만료·변조·사용자 삭제 |
 | 403 | `FORBIDDEN` | 일반 회원의 관리자 접근 |
 | 403 | `ACCOUNT_SUSPENDED` | 현재 DB에서 정지된 계정 |
 | 409 | `EMAIL_ALREADY_EXISTS` | 정규화 이메일 중복 |
+| 404 | `NOT_FOUND` | 등록되지 않은 경로 |
+| 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 HTTP 방식 (`Allow` 헤더 포함) |
+| 500 | `INTERNAL_ERROR` | 처리되지 않은 서버 오류. 자세한 원인은 서버 로그에만 기록 |
 
 오류 공통 형식:
 

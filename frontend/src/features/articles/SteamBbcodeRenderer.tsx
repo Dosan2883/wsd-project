@@ -82,7 +82,7 @@ function BbCarousel({ images }: { images: ImageNode[] }) {
       <span className="bb-carousel-count" aria-live="polite">{formatNumber(active + 1)} / {formatNumber(valid.length)}</span>
       <button className="filter-button" type="button" onClick={next} aria-label={t('bbNextImage')}>{t('paginationNext')} →</button>
     </div>
-    <div className="bb-carousel-indicators" aria-label={t('bbSelectImage')}>{valid.map((image, position) =>
+    <div className="bb-carousel-indicators" role="group" aria-label={t('bbSelectImage')}>{valid.map((image, position) =>
       <button key={`${image.src}:${position}`} type="button" aria-label={t('bbViewImage', { number: formatNumber(position + 1) })}
         aria-pressed={position === active} onClick={() => setIndex(position)}><span aria-hidden="true">●</span></button>)}</div>
   </section>
@@ -111,8 +111,8 @@ function BbVideo({ mp4, webm, poster }: { mp4?: string; webm?: string; poster?: 
   return <figure className="bb-video">{failed ? <p>{t('bbVideoLoadError')} {original}</p>
     : <video controls playsInline preload="metadata" poster={safePoster || undefined} aria-label={t('bbSteamVideo')}
       onError={() => setFailed(true)}>
-      {safeWebm && <source src={safeWebm} type="video/webm" />}
-      {safeMp4 && <source src={safeMp4} type="video/mp4" />}
+      {safeWebm && <source src={safeWebm} type="video/webm" onError={() => setFailed(true)} />}
+      {safeMp4 && <source src={safeMp4} type="video/mp4" onError={() => setFailed(true)} />}
       {t('bbUnsupportedVideo')} {original}
     </video>}</figure>
 }
