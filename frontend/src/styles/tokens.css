@@ -1,0 +1,10 @@
+:root {
+  --color-border: #e4e6dd;
+  --color-surface: #fff;
+  --color-muted: #56614c;
+  --color-tint: #edf3e5;
+  --font-size-sm: 12px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+}

@@ -2,7 +2,7 @@ package com.gamenews.pricing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.http.ExternalHttpSupport;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;

@@ -1,6 +1,6 @@
 package com.gamenews.pricing;
 
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;

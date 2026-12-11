@@ -1,7 +1,7 @@
 package com.gamenews.sync;
 
-import com.gamenews.auth.ApiException;
-import com.gamenews.igdb.GameMetadataEnrichmentService;
+import com.gamenews.common.api.ApiException;
+import com.gamenews.games.GameMetadataEnrichmentService;
 import com.gamenews.ingestion.SteamGameRegistered;
 import com.gamenews.pricing.ItadPriceService;
 import com.gamenews.pricing.ItadProperties;

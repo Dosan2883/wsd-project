@@ -1,9 +1,11 @@
 package com.gamenews.igdb;
 
+import com.gamenews.games.GameDetailService;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.ArticleService;
-import com.gamenews.articles.Game;
-import com.gamenews.articles.GameRepository;
+import com.gamenews.games.Game;
+import com.gamenews.games.GameRepository;
 import com.gamenews.bookmarks.GameBookmarkService;
 import com.gamenews.pricing.ItadPriceService;
 import java.time.Instant;

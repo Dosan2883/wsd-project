@@ -1,5 +1,7 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.common.http.ExternalHttpSupport;
+
 import com.fasterxml.jackson.databind.*;
 import java.net.URI;
 import java.net.http.HttpRequest;

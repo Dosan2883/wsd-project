@@ -1,5 +1,7 @@
 package com.gamenews.articles;
 
+import com.gamenews.games.Game;
+
 import jakarta.persistence.*;
 import java.time.Instant;
 

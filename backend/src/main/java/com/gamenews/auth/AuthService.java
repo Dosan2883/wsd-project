@@ -1,5 +1,7 @@
 package com.gamenews.auth;
 
+import com.gamenews.common.api.ApiException;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;

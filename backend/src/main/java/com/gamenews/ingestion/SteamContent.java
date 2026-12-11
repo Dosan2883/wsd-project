@@ -1,6 +1,6 @@
 package com.gamenews.ingestion;
 
-import com.gamenews.articles.TextExcerpt;
+import com.gamenews.common.text.TextExcerpt;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;

@@ -1,7 +1,7 @@
 package com.gamenews.reports;
 
 import com.gamenews.auth.AccountSuspendedException;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
 import org.springframework.http.HttpStatus;

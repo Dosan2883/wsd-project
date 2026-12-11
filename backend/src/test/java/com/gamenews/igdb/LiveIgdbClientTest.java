@@ -1,7 +1,7 @@
 package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.*;
-import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.http.ExternalHttpSupport;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;

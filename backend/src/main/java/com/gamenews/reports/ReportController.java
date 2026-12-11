@@ -1,6 +1,7 @@
 package com.gamenews.reports;
 
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.auth.CurrentUser;
+import com.gamenews.common.api.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -29,7 +30,7 @@ public class ReportController {
         if ((request.targetType() == Report.TargetType.USER) != (request.evidenceCommentId() != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EVIDENCE", "사용자 신고에는 근거 댓글을 지정해 주세요.");
         }
-        return service.submit(userId(jwt), request.targetType(), request.targetId(), request.evidenceCommentId(),
+        return service.submit(CurrentUser.id(jwt), request.targetType(), request.targetId(), request.evidenceCommentId(),
             request.reasonCode(), request.description());
     }
 
@@ -37,7 +38,7 @@ public class ReportController {
     ReportService.Results<ReportService.ReportView> mine(@AuthenticationPrincipal Jwt jwt,
         @RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
-        return service.mine(userId(jwt), page, size);
+        return service.mine(CurrentUser.id(jwt), page, size);
     }
 
     @GetMapping("/admin/reports")
@@ -58,14 +59,14 @@ public class ReportController {
             || (request.action() == ModerationAction.Kind.RECLASSIFY_ARTICLE) != (request.gameId() != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ACTION", "처리 방식과 정정할 게임을 확인해 주세요.");
         }
-        return service.apply(id, userId(jwt), request.action(), request.gameId(), request.reason(),
+        return service.apply(id, CurrentUser.id(jwt), request.action(), request.gameId(), request.reason(),
             request.reportVersion(), version(request.targetVersion(), request.articleVersion()));
     }
 
     @PostMapping("/admin/reports/{id}/dismiss")
     ReportService.Detail dismiss(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
                                  @Valid @RequestBody Dismissal request) {
-        return service.apply(id, userId(jwt), ModerationAction.Kind.DISMISS, null, request.reason(),
+        return service.apply(id, CurrentUser.id(jwt), ModerationAction.Kind.DISMISS, null, request.reason(),
             request.reportVersion(), version(request.targetVersion(), request.articleVersion()));
     }
 
@@ -75,8 +76,6 @@ public class ReportController {
         @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
         return service.history(page, size);
     }
-
-    private static long userId(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
 
     private static long version(Long target, Long article) {
         if ((target == null) == (article == null)) {

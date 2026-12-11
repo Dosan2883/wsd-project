@@ -1,8 +1,8 @@
 package com.gamenews.pricing;
 
-import com.gamenews.articles.Game;
-import com.gamenews.articles.GameRepository;
-import com.gamenews.auth.ApiException;
+import com.gamenews.games.Game;
+import com.gamenews.games.GameRepository;
+import com.gamenews.common.api.ApiException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -25,7 +25,9 @@ class ItadPriceBatchReadTest {
     private final ItadGateway gateway = mock(ItadGateway.class);
     private final ItadPriceStore store = mock(ItadPriceStore.class);
     private final ItadSyncLease lease = mock(ItadSyncLease.class);
-    private final ItadPriceService service = new ItadPriceService(properties, games, snapshots, gateway, store, lease, Runnable::run);
+    private final ItadOnDemandRefreshService refreshService = mock(ItadOnDemandRefreshService.class);
+    private final ItadPriceQueryService queryService = new ItadPriceQueryService(properties, games, snapshots, store, refreshService);
+    private final ItadPriceService service = new ItadPriceService(queryService, mock(ItadPriceSyncService.class));
     private Instant now;
 
     @BeforeEach void 가격캐시설정() {

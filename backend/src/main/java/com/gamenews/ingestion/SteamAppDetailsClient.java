@@ -1,8 +1,11 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.common.http.ExternalHttpSupport;
+import com.gamenews.common.concurrent.MinIntervalRateLimiter;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.articles.TextExcerpt;
+import com.gamenews.common.text.TextExcerpt;
 import com.gamenews.common.SafeUrls;
 import java.io.IOException;
 import java.net.URI;
@@ -18,8 +21,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.jsoup.Jsoup;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +34,6 @@ public class SteamAppDetailsClient {
 
     private static final URI ENDPOINT = URI.create("https://store.steampowered.com/api/appdetails");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
-    private static final long MIN_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(300);
     private static final List<DateTimeFormatter> RELEASE_DATES = List.of(
         "uuuu년[ ]M월[ ]d일", "uuuu.[ ]M.[ ]d[.]", "uuuu-M-d", "MMM d, uuuu", "MMMM d, uuuu",
         "d MMM[,] uuuu", "d MMMM[,] uuuu").stream()
@@ -44,8 +44,7 @@ public class SteamAppDetailsClient {
     private final ObjectMapper json;
     private final URI endpoint;
     private final ExternalHttpSupport http;
-    private final Semaphore requests = new Semaphore(1, true);
-    private Long lastStartNanos;
+    private final MinIntervalRateLimiter limiter = new MinIntervalRateLimiter(1, 300, false);
 
     public SteamAppDetailsClient(ObjectMapper json) {
         this(json, ENDPOINT, new ExternalHttpSupport((int) TIMEOUT.toMillis(), 0, 4 * 1024 * 1024));
@@ -77,7 +76,7 @@ public class SteamAppDetailsClient {
         var uri = URI.create(endpoint + "?appids=" + appId + "&l=koreana&cc=kr");
         var request = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
             .header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
-        var response = http.send(request, this::acquire, 0, 4 * 1024 * 1024);
+        var response = http.send(request, limiter::acquire, 0, 4 * 1024 * 1024);
         if (response.statusCode() != 200) {
             throw new ExternalHttpSupport.FetchException("Steam 게임 상세 HTTP " + response.statusCode() + " 오류");
         }
@@ -109,7 +108,7 @@ public class SteamAppDetailsClient {
         var request = HttpRequest.newBuilder(URI.create(endpoint + "?appids=" + appId + "&l=english&cc=us"))
             .timeout(TIMEOUT).header("Accept", "application/json").header("User-Agent", "GameLog-News/0.1").GET().build();
         try {
-            var response = http.send(request, this::acquire, 0, 4 * 1024 * 1024);
+            var response = http.send(request, limiter::acquire, 0, 4 * 1024 * 1024);
             if (response.statusCode() != 200) return null;
             JsonNode root = json.readTree(response.body());
             JsonNode app = root == null ? null : root.path(Long.toString(appId));
@@ -123,24 +122,6 @@ public class SteamAppDetailsClient {
         } catch (ExternalHttpSupport.FetchException | IOException error) {
             return null;
         }
-    }
-
-    private ExternalHttpSupport.Permit acquire() throws InterruptedException {
-        requests.acquire();
-        try {
-            if (lastStartNanos != null) {
-                long remaining;
-                while ((remaining = MIN_INTERVAL_NANOS - (System.nanoTime() - lastStartNanos)) > 0) {
-                    TimeUnit.NANOSECONDS.sleep(remaining);
-                }
-            }
-            lastStartNanos = System.nanoTime();
-        } catch (InterruptedException error) {
-            throw error;
-        } finally {
-            requests.release();
-        }
-        return () -> {};
     }
 
     private static String summary(JsonNode value) {

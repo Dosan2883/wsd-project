@@ -1,6 +1,12 @@
 package com.gamenews.articles;
 
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.text.SearchPatterns;
+
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.games.Game;
+
+import com.gamenews.common.api.ApiException;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.*;
@@ -55,12 +61,15 @@ public class ArticleService {
 
     public Detail detail(Long id) {
         var article = articles.findByIdAndStatus(id, Article.Status.PUBLISHED)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ARTICLE_NOT_FOUND", "글을 찾을 수 없거나 공개되지 않은 글입니다."));
+            .orElseThrow(ApiException::articleNotFound);
         return new Detail(article.getId(), article.getTitle(), article.getBody(), GameView.from(article.getGame()),
             source(article), article.getOriginalUrl(), article.getPublishedAt(), article.getCreatedAt(), article.getExcerpt(), article.getThumbnailUrl(),
             article.getBodyFormat(), article.getBodyBbcode());
     }
 
-    public List<GameView> games() { return games.findAll(Sort.by("name")).stream().map(GameView::from).toList(); }
+    public List<GameView> games() {
+        return games.findAllProjectedByOrderByNameAsc().stream()
+            .map(game -> new GameView(game.getId(), game.getName(), game.getSteamAppId(), game.getEnglishName())).toList();
+    }
     private static SourceView source(Article article) { return new SourceView(article.getSource().getCode(), article.getSource().getName()); }
 }

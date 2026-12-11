@@ -1,7 +1,11 @@
 package com.gamenews.igdb;
 
-import com.gamenews.articles.Game;
-import com.gamenews.articles.GameRepository;
+import com.gamenews.games.GameMetadataEnrichmentService;
+
+import com.gamenews.games.GameDetailService;
+
+import com.gamenews.games.Game;
+import com.gamenews.games.GameRepository;
 import com.gamenews.ingestion.SteamAppDetailsClient;
 import java.time.LocalDate;
 import java.util.List;

@@ -1,8 +1,8 @@
 package com.gamenews.pricing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.articles.Game;
-import com.gamenews.articles.GameRepository;
+import com.gamenews.games.Game;
+import com.gamenews.games.GameRepository;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
 import java.math.BigDecimal;

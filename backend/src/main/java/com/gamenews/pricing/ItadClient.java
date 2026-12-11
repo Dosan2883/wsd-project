@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.http.ExternalHttpSupport;
 import com.gamenews.common.SafeUrls;
 import java.io.IOException;
 import java.math.BigDecimal;

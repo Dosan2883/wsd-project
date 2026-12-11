@@ -1,5 +1,9 @@
 package com.gamenews.bookmarks;
 
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.games.Game;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;
 import com.gamenews.auth.UserAccount;

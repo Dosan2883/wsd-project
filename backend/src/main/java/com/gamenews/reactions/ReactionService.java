@@ -2,7 +2,7 @@ package com.gamenews.reactions;
 
 import com.gamenews.articles.Article;
 import com.gamenews.articles.ArticleRepository;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
@@ -55,6 +55,6 @@ public class ReactionService {
     }
 
     private static ApiException articleNotFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "ARTICLE_NOT_FOUND", "글을 찾을 수 없거나 공개되지 않은 글입니다.");
+        return ApiException.articleNotFound();
     }
 }

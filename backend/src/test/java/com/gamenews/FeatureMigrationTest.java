@@ -1,5 +1,7 @@
 package com.gamenews;
 
+import com.gamenews.games.Game;
+
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;

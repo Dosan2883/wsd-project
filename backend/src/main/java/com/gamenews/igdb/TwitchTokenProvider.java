@@ -1,7 +1,7 @@
 package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.http.ExternalHttpSupport;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;

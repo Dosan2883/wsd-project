@@ -2,8 +2,8 @@ package com.gamenews.sync;
 
 import com.gamenews.articles.Article;
 import com.gamenews.articles.ArticleRepository;
-import com.gamenews.auth.ApiException;
-import com.gamenews.igdb.GameMetadataEnrichmentService;
+import com.gamenews.common.api.ApiException;
+import com.gamenews.games.GameMetadataEnrichmentService;
 import com.gamenews.ingestion.IngestionRun;
 import com.gamenews.ingestion.SteamCatalog;
 import com.gamenews.ingestion.SteamIngestionService;

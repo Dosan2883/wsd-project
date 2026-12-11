@@ -1,5 +1,6 @@
 package com.gamenews.reports;
 
+import com.gamenews.common.auth.CurrentUser;
 import com.gamenews.auth.UserAccount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -27,26 +28,25 @@ public class ModerationController {
     @PostMapping("/users/{id}/suspend")
     ModerationService.Result suspend(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt,
                                      @Valid @RequestBody Suspension request) {
-        return service.suspend(id, actor(jwt), request.version(), request.reason());
+        return service.suspend(id, CurrentUser.id(jwt), request.version(), request.reason());
     }
 
     @PostMapping("/users/{id}/restore")
     ModerationService.Result restoreUser(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt,
                                          @Valid @RequestBody Recovery request) {
-        return service.restoreUser(id, actor(jwt), request.version(), request.reason(), request.previousActionId());
+        return service.restoreUser(id, CurrentUser.id(jwt), request.version(), request.reason(), request.previousActionId());
     }
 
     @PostMapping("/articles/{id}/restore")
     ModerationService.Result restoreArticle(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt,
                                             @Valid @RequestBody Recovery request) {
-        return service.restoreArticle(id, actor(jwt), request.version(), request.reason(), request.previousActionId());
+        return service.restoreArticle(id, CurrentUser.id(jwt), request.version(), request.reason(), request.previousActionId());
     }
 
     @PostMapping("/comments/{id}/restore")
     ModerationService.Result restoreComment(@PathVariable @Positive long id, @AuthenticationPrincipal Jwt jwt,
                                             @Valid @RequestBody Recovery request) {
-        return service.restoreComment(id, actor(jwt), request.version(), request.reason(), request.previousActionId());
+        return service.restoreComment(id, CurrentUser.id(jwt), request.version(), request.reason(), request.previousActionId());
     }
 
-    private static long actor(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
 }

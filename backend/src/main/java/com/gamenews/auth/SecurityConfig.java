@@ -1,5 +1,7 @@
 package com.gamenews.auth;
 
+import com.gamenews.common.api.ApiErrors;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.time.Duration;

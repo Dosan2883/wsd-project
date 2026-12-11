@@ -1,7 +1,7 @@
 package com.gamenews.pricing;
 
-import com.gamenews.articles.Game;
-import com.gamenews.articles.TextExcerpt;
+import com.gamenews.games.Game;
+import com.gamenews.common.text.TextExcerpt;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

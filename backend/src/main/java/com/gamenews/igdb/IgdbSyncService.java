@@ -1,10 +1,19 @@
 package com.gamenews.igdb;
 
+import com.gamenews.common.text.TextExcerpt;
+
+import com.gamenews.games.GameMetadataFormatter;
+
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.games.Game;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import com.gamenews.common.SafeUrls;
+import com.gamenews.common.json.JsonStringList;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -85,7 +94,7 @@ public class IgdbSyncService {
     private Result sync(Long id) {
         List<Target> targets = read.execute(status -> {
             List<Game> selected = id == null ? games.findAll(Sort.by("id")) : List.of(games.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "게임을 찾을 수 없습니다.")));
+                .orElseThrow(ApiException::gameNotFound));
             return selected.stream().map(g -> new Target(g.getId(), g.getSteamAppId())).toList();
         });
         return execute(() -> targets);
@@ -152,7 +161,8 @@ public class IgdbSyncService {
         }
         Instant now = Instant.now();
         game.syncIgdb(metadata.igdbId(), clean(metadata.englishName(), 150), clean(metadata.summary(), 20000), metadata.releaseDate(), coverId(metadata.coverImageId()),
-            encodeNames(json, metadata.genres(), 500), encodeNames(json, metadata.platforms(), 500), safeUrl(metadata.officialUrl()), now);
+            JsonStringList.writeBounded(json, metadata.genres(), 200, 500),
+            JsonStringList.writeBounded(json, metadata.platforms(), 200, 500), safeUrl(metadata.officialUrl()), now);
 
         // 같은 회사가 여러 역할로 반환되면 하나의 관계 행에 역할을 합친다.
         var unique = new LinkedHashMap<Long, IgdbGateway.CompanyData>();
@@ -179,23 +189,6 @@ public class IgdbSyncService {
         write.executeWithoutResult(status -> games.findForUpdate(target.id()).ifPresent(game -> game.markIgdbFailed(message)));
     }
 
-    static String encodeNames(ObjectMapper json, List<String> values, int maxLength) {
-        var kept = new ArrayList<String>();
-        if (values != null) for (String value : values) {
-            String name = clean(value, 200);
-            if (name == null || kept.contains(name)) continue;
-            kept.add(name);
-            if (encode(json, kept).length() > maxLength) {
-                kept.removeLast();
-                break;
-            }
-        }
-        return encode(json, kept);
-    }
-    private static String encode(ObjectMapper json, List<String> values) {
-        try { return json.writeValueAsString(values); }
-        catch (JsonProcessingException error) { throw new IllegalArgumentException("목록을 저장할 수 없습니다."); }
-    }
     static String clean(String value, int max) {
         return value == null || value.isBlank() ? null : TextExcerpt.limit(value.strip(), max);
     }

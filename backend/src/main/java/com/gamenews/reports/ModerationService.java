@@ -1,10 +1,12 @@
 package com.gamenews.reports;
 
+import com.gamenews.common.text.SearchPatterns;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.Article;
 import com.gamenews.articles.ArticleRepository;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
 import com.gamenews.comments.Comment;
@@ -53,7 +55,7 @@ public class ModerationService {
 
     @Transactional(readOnly = true)
     public ReportService.Results<Member> members(String query, UserAccount.Status status, int page, int size) {
-        String pattern = com.gamenews.articles.SearchPatterns.contains(query);
+        String pattern = com.gamenews.common.text.SearchPatterns.contains(query);
         return ReportService.Results.from(users.findForAdmin(status, pattern, PageRequest.of(page, size, Sort.by("id")))
             .map(Member::from));
     }

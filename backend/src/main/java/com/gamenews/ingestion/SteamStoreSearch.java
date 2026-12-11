@@ -1,8 +1,10 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.common.http.ExternalHttpSupport;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;

@@ -1,9 +1,9 @@
 package com.gamenews.bookmarks;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.articles.GameRepository;
-import com.gamenews.articles.GameMetadataFormatter;
-import com.gamenews.auth.ApiException;
+import com.gamenews.games.GameRepository;
+import com.gamenews.games.GameMetadataFormatter;
+import com.gamenews.common.api.ApiException;
 import com.gamenews.pricing.ItadPriceService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -115,6 +115,6 @@ public class GameBookmarkService {
     }
 
     private static ApiException gameNotFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "GAME_NOT_FOUND", "게임을 찾을 수 없습니다.");
+        return ApiException.gameNotFound();
     }
 }

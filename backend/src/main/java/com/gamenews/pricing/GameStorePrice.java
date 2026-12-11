@@ -1,7 +1,7 @@
 package com.gamenews.pricing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gamenews.articles.GameMetadataFormatter;
+import com.gamenews.games.GameMetadataFormatter;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;

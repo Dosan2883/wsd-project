@@ -3,7 +3,7 @@ package com.gamenews.sync;
 import com.gamenews.auth.AuthService;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
-import com.gamenews.igdb.GameMetadataEnrichmentService;
+import com.gamenews.games.GameMetadataEnrichmentService;
 import com.gamenews.ingestion.IngestionRun;
 import com.gamenews.ingestion.SteamIngestionService;
 import com.gamenews.pricing.ItadPriceService;

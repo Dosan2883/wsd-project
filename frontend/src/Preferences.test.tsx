@@ -1,18 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { jsonResponse } from './test/mockFetch'
 import App from './App'
-import PriceSyncPanel from './PriceSyncPanel'
-import { LocaleProvider } from './i18n/LocaleContext'
-import { RegionProvider } from './RegionContext'
+import PriceSyncPanel from './features/admin/PriceSyncPanel'
+import { LocaleProvider } from './shared/i18n/LocaleContext'
+import { RegionProvider } from './shared/contexts/RegionContext'
 
 const regions = {
   enabled: true, defaultCountry: 'JP',
   countries: [{ code: 'JP', currency: 'JPY' }, { code: 'CA', currency: 'CAD' }],
 }
 const emptyPage = { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }
-const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as Response
-
 function renderApp() {
   return render(<LocaleProvider><RegionProvider><App /></RegionProvider></LocaleProvider>)
 }
@@ -31,8 +30,8 @@ afterEach(() => {
 
 describe('언어 및 구매 지역', () => {
   it('브라우저 언어로 시작하고 기존 오류와 페이지 제목을 즉시 전환하며 탭 설정을 복원한다', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/prices/countries' ? reply(regions)
-      : reply({ code: 'INVALID_CREDENTIALS', message: '이메일 또는 비밀번호가 올바르지 않습니다.' }, 401)))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/prices/countries' ? jsonResponse(regions)
+      : jsonResponse({ code: 'INVALID_CREDENTIALS', message: '이메일 또는 비밀번호가 올바르지 않습니다.' }, 401)))
     const view = renderApp()
     expect(await screen.findByRole('combobox', { name: 'Display language' })).toHaveValue('en')
     expect(document.documentElement.lang).toBe('en')
@@ -60,9 +59,9 @@ describe('언어 및 구매 지역', () => {
     window.history.replaceState(null, '', '/#/games?country=ca')
     sessionStorage.setItem('gamelog.country', 'JP')
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/prices/countries') return reply(regions)
-      if (url.startsWith('/api/games/catalog?')) return reply(emptyPage)
-      if (url === '/api/games/7?country=JP') return reply({
+      if (url === '/api/prices/countries') return jsonResponse(regions)
+      if (url.startsWith('/api/games/catalog?')) return jsonResponse(emptyPage)
+      if (url === '/api/games/7?country=JP') return jsonResponse({
         id: 7, name: 'Fixture Game', steamAppId: 7, summary: '게임 소개 원문', releaseDate: '2026-12-09',
         genres: ['Action'], platforms: ['PC'], developers: [], publishers: [], supporting: [], latestNews: [],
         metadataSource: 'IGDB', syncStatus: 'SYNCED', bookmarked: false,
@@ -95,8 +94,8 @@ describe('언어 및 구매 지역', () => {
   })
 
   it('관리자가 선택한 동기화 지역을 요청에 보내고 구매 지역과 별도로 유지한다', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/prices/countries' ? reply(regions)
-      : reply({ total: 1, available: 1, noListing: 0, unmapped: 0, failed: 0 })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/prices/countries' ? jsonResponse(regions)
+      : jsonResponse({ total: 1, available: 1, noListing: 0, unmapped: 0, failed: 0 })))
     render(<LocaleProvider><RegionProvider><PriceSyncPanel token="admin-token" onAuthFailure={vi.fn()} /></RegionProvider></LocaleProvider>)
     const select = await screen.findByRole('combobox', { name: 'Region to sync' })
     expect(select).toHaveValue('JP')

@@ -1,5 +1,9 @@
 package com.gamenews.igdb;
 
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.games.Game;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.*;

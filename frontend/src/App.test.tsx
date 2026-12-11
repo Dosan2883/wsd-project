@@ -1,17 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { jsonResponse } from './test/mockFetch'
 import App from './App'
-import { SESSION_KEY } from './session'
+import { SESSION_KEY } from './shared/session'
 import { StrictMode } from 'react'
 
 const user = { id: 1, email: 'member@example.com', role: 'USER', status: 'ACTIVE', createdAt: '2026-11-12T00:00:00Z' }
 const session = { accessToken: 'memory-only-token', tokenType: 'Bearer', expiresAt: new Date(Date.now() + 1800000).toISOString(), user }
-const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
-
 beforeEach(() => {
   window.history.replaceState(null, '', '/#/login')
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => response(input === '/api/me' ? user : input.startsWith('/api/articles')
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => jsonResponse(input === '/api/me' ? user : input.startsWith('/api/articles')
     ? { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 } : [])))
   localStorage.clear(); sessionStorage.clear()
 })
@@ -25,7 +24,7 @@ async function fillForm() {
 }
 
 async function login(activeSession = session) {
-  vi.mocked(fetch).mockResolvedValueOnce(response(activeSession))
+  vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(activeSession))
   const actor = await fillForm()
   await actor.click(screen.getByRole('button', { name: '로그인' }))
   await screen.findByRole('heading', { name: '새로운 소식을 만나보세요' })
@@ -42,7 +41,7 @@ describe('authentication user flows', () => {
     render(<App />)
     await userEvent.click(screen.getByRole('button', { name: '회원가입' }))
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-    vi.mocked(fetch).mockResolvedValueOnce(response(user, 201))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(user, 201))
     const actor = await fillForm()
     await actor.click(screen.getByRole('button', { name: '회원가입' }))
     expect(await screen.findByRole('status')).toHaveTextContent('회원가입이 완료되었습니다')
@@ -55,7 +54,7 @@ describe('authentication user flows', () => {
     const actor = await login()
     expect(localStorage.length).toBe(0)
     expect(JSON.parse(sessionStorage.getItem(SESSION_KEY)!)).toEqual({ accessToken: session.accessToken, expiresAt: session.expiresAt })
-    vi.mocked(fetch).mockResolvedValueOnce(response(user))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(user))
     await actor.click(screen.getByRole('button', { name: '내 정보 새로 확인' }))
     expect(await screen.findByRole('status')).toHaveTextContent('서버에서 현재 회원 정보')
     expect(fetch).toHaveBeenLastCalledWith('/api/me', expect.objectContaining({ headers: { Authorization: 'Bearer memory-only-token' } }))
@@ -67,7 +66,7 @@ describe('authentication user flows', () => {
 
   it('shows duplicate-email errors and allows retry', async () => {
     window.history.replaceState(null, '', '/#/signup'); render(<App />)
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'EMAIL_ALREADY_EXISTS', message: '이미 가입된 이메일입니다.' }, 409))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'EMAIL_ALREADY_EXISTS', message: '이미 가입된 이메일입니다.' }, 409))
     const actor = await fillForm()
     await actor.click(screen.getByRole('button', { name: '회원가입' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('이미 가입된 이메일')
@@ -77,7 +76,7 @@ describe('authentication user flows', () => {
   it('관리자 권한 확인 요청이 거부되면 내 계정에 오류를 표시한다', async () => {
     render(<App />)
     const actor = await login({ ...session, user: { ...user, role: 'ADMIN' } })
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'FORBIDDEN', message: '이 페이지에 접근할 권한이 없습니다.' }, 403))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'FORBIDDEN', message: '이 페이지에 접근할 권한이 없습니다.' }, 403))
     await actor.click(screen.getByRole('button', { name: '관리자 권한 확인' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('접근할 권한이 없습니다')
     expect(fetch).toHaveBeenLastCalledWith('/api/admin/access', expect.objectContaining({ headers: { Authorization: 'Bearer memory-only-token' } }))
@@ -85,7 +84,7 @@ describe('authentication user flows', () => {
 
   it('returns to login on an expired token response', async () => {
     render(<App />); const actor = await login()
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'UNAUTHENTICATED', message: '인증이 만료되었습니다. 다시 로그인해 주세요.' }, 401))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'UNAUTHENTICATED', message: '인증이 만료되었습니다. 다시 로그인해 주세요.' }, 401))
     await actor.click(screen.getByRole('button', { name: '내 정보 새로 확인' }))
     expect(await screen.findByRole('status')).toHaveTextContent('인증이 만료되었습니다')
     expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument()
@@ -93,7 +92,7 @@ describe('authentication user flows', () => {
 
   it('clears the session when the server suspends the account', async () => {
     render(<App />); const actor = await login()
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.' }, 403))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.' }, 403))
     await actor.click(screen.getByRole('button', { name: '내 정보 새로 확인' }))
     expect(await screen.findByRole('status')).toHaveTextContent('정지된 계정')
     expect(screen.getByRole('button', { name: '로그인' })).toBeInTheDocument()
@@ -111,7 +110,7 @@ describe('authentication user flows', () => {
 
   it('automatically expires an idle session', async () => {
     vi.useFakeTimers()
-    vi.mocked(fetch).mockResolvedValueOnce(response({ ...session, expiresAt: new Date(Date.now() + 1000).toISOString() }))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ ...session, expiresAt: new Date(Date.now() + 1000).toISOString() }))
     render(<App />)
     fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'member@example.com' } })
     fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'valid-password' } })
@@ -128,7 +127,7 @@ describe('authentication user flows', () => {
     const actor = await fillForm()
     await actor.click(screen.getByRole('button', { name: '로그인' }))
     await actor.click(screen.getByRole('button', { name: '회원가입' }))
-    await act(async () => { resolve(response(session)) })
+    await act(async () => { resolve(jsonResponse(session)) })
     expect(screen.getByRole('heading', { name: '계정을 만들어 보세요' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '로그아웃' })).not.toBeInTheDocument()
   })
@@ -142,7 +141,7 @@ describe('authentication user flows', () => {
   })
 
   it('정지로그인은사유와한국시간일시를배너로표시한다', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '반복적인 운영 정책 위반', suspendedAt: '2026-11-19T03:00:00Z' } }, 403))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '반복적인 운영 정책 위반', suspendedAt: '2026-11-19T03:00:00Z' } }, 403))
     render(<App />); const actor = await fillForm()
     await actor.click(screen.getByRole('button', { name: '로그인' }))
     const banner = await screen.findByRole('alert', { name: '계정 정지 안내' })
@@ -159,13 +158,13 @@ describe('authentication user flows', () => {
     vi.mocked(fetch).mockImplementationOnce(() => new Promise(done => { resolve = done }))
     render(<App />)
     expect(screen.queryByRole('button', { name: '로그아웃' })).not.toBeInTheDocument()
-    await act(async () => resolve(response(user)))
+    await act(async () => resolve(jsonResponse(user)))
     expect(await screen.findByText('일반 회원')).toBeInTheDocument()
   })
 
   it('새로고침중정지확인시토큰을삭제하고사유일시를보여준다', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '신고 확인 후 이용 제한', suspendedAt: '2026-11-19T00:00:00Z' } }, 403))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '신고 확인 후 이용 제한', suspendedAt: '2026-11-19T00:00:00Z' } }, 403))
     render(<App />)
     expect(await screen.findByRole('alert', { name: '계정 정지 안내' })).toHaveTextContent('신고 확인 후 이용 제한')
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull()
@@ -174,7 +173,7 @@ describe('authentication user flows', () => {
 
   it('새로고침중만료변조토큰을거절하면저장값을제거한다', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-    vi.mocked(fetch).mockResolvedValueOnce(response({ code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.' }, 401))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ code: 'UNAUTHENTICATED', message: '다시 로그인해 주세요.' }, 401))
     render(<App />)
     expect(await screen.findByRole('button', { name: '로그인' })).toBeInTheDocument()
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull()
@@ -202,9 +201,9 @@ describe('authentication user flows', () => {
 
   it('글조회에서정지응답을받아도안내배너와로그아웃을적용한다', async () => {
     vi.mocked(fetch).mockImplementation(async input => {
-      if (input === '/api/auth/login') return response(session)
-      if (input === '/api/games') return response([])
-      return response({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '로그인 이후 계정 정지', suspendedAt: '2026-11-19T04:00:00Z' } }, 403)
+      if (input === '/api/auth/login') return jsonResponse(session)
+      if (input === '/api/games') return jsonResponse([])
+      return jsonResponse({ code: 'ACCOUNT_SUSPENDED', message: '정지된 계정입니다.', suspension: { reason: '로그인 이후 계정 정지', suspendedAt: '2026-11-19T04:00:00Z' } }, 403)
     })
     render(<App />); const actor = await fillForm()
     await actor.click(screen.getByRole('button', { name: '로그인' }))

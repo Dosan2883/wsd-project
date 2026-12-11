@@ -1,7 +1,11 @@
 package com.gamenews.ingestion;
 
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.games.Game;
+
 import com.gamenews.articles.*;
-import com.gamenews.auth.ApiException;
+import com.gamenews.common.api.ApiException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;

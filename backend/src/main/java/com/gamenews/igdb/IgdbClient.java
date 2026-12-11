@@ -1,8 +1,8 @@
 package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.*;
-import com.gamenews.articles.TextExcerpt;
-import com.gamenews.ingestion.ExternalHttpSupport;
+import com.gamenews.common.text.TextExcerpt;
+import com.gamenews.common.http.ExternalHttpSupport;
 import com.gamenews.common.SafeUrls;
 import java.net.URI;
 import java.net.http.*;

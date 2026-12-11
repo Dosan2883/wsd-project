@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError, isAuthFailure, toApiError } from './api'
-import type { Session, Suspension, User } from './api'
-import ArticleBrowser from './ArticleBrowser'
-import { forgetSession, readSession, rememberSession } from './session'
-import IngestionPanel from './IngestionPanel'
-import ModerationHistory from './ModerationHistory'
-import MyReports from './MyReports'
-import ReportInbox from './ReportInbox'
-import UserManagement from './UserManagement'
-import BookmarkList from './BookmarkList'
-import GameDetailPage from './GameDetailPage'
-import GameCatalogPage from './GameCatalogPage'
-import { useHashChange } from './useHashChange'
-import HeaderNav from './HeaderNav'
-import AuthPanel from './AuthPanel'
-import AccountPanel from './AccountPanel'
-import { useLocale } from './i18n/LocaleContext'
-import type { MessageKey } from './i18n/types'
+import { api, ApiError, isAuthFailure, toApiError } from './shared/api'
+import type { Session, Suspension, User } from './shared/api'
+import ArticleBrowser from './features/articles/ArticleBrowser'
+import { forgetSession, readSession, rememberSession } from './shared/session'
+import IngestionPanel from './features/admin/IngestionPanel'
+import ModerationHistory from './features/reports/ModerationHistory'
+import MyReports from './features/reports/MyReports'
+import ReportInbox from './features/reports/ReportInbox'
+import UserManagement from './features/admin/UserManagement'
+import BookmarkList from './features/games/BookmarkList'
+import GameDetailPage from './features/games/GameDetailPage'
+import GameCatalogPage from './features/games/GameCatalogPage'
+import { useHashChange } from './shared/hooks/useHashChange'
+import HeaderNav from './shared/components/HeaderNav'
+import AuthPanel from './features/auth/AuthPanel'
+import AccountPanel from './features/auth/AccountPanel'
+import { useLocale } from './shared/i18n/LocaleContext'
+import type { MessageKey } from './shared/i18n/types'
+import { hashUrl } from './shared/routing'
+import { useAbortableAction } from './shared/hooks/useAbortableAction'
 
 type Page = 'login' | 'signup' | 'account' | 'articles' | 'games' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
 type Notice = MessageKey | { failure: ApiError; fallback: MessageKey }
 const MAX_TIMER_DELAY_MS = 2147483647
 function initialPage(): Page {
-  const path = window.location.hash.slice(2).split('?')[0]
+  const path = hashUrl(window.location.hash).pathname.slice(1)
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
   if (path === 'admin') return 'account'
   if (path === 'games') return 'games'
@@ -45,11 +47,11 @@ export default function App() {
   const [passwordTooLong, setPasswordTooLong] = useState(false)
   const [pending, setPending] = useState(false)
   const [adminVerified, setAdminVerified] = useState(false)
-  const requestRef = useRef<AbortController | null>(null)
+  const request = useAbortableAction()
   const preserveNextHashNotice = useRef(false)
 
   const navigate = useCallback((next: Exclude<Page, 'game-detail'>) => {
-    requestRef.current?.abort()
+    request.cancel()
     setPending(false)
     setPage(next)
     const nextHash = `#/${next}`
@@ -60,7 +62,7 @@ export default function App() {
     setNotice(null)
     setPasswordTooLong(false)
     setAdminVerified(false)
-  }, [])
+  }, [request.cancel])
 
   const clearSession = useCallback((message: Notice, keepArticleRoute = false) => {
     forgetSession()
@@ -104,7 +106,7 @@ export default function App() {
     const next = initialPage()
     const preserveNotice = preserveNextHashNotice.current
     preserveNextHashNotice.current = false
-    requestRef.current?.abort()
+    request.cancel()
     setPending(false)
     setPassword('')
     setError(null)
@@ -113,7 +115,6 @@ export default function App() {
     setAdminVerified(false)
     setPage(next)
   })
-  useEffect(() => () => requestRef.current?.abort(), [])
 
   useEffect(() => {
     if (!session) return
@@ -134,9 +135,9 @@ export default function App() {
     if (pending) return
     setError(null); setNotice(null); setPasswordTooLong(false)
     if (new TextEncoder().encode(password).length > 72) { setPasswordTooLong(true); return }
+    const controller = request.start()
+    if (!controller) return
     setPending(true)
-    const controller = new AbortController()
-    requestRef.current = controller
     try {
       if (page === 'signup') {
         await api<User>('/auth/signup', { method: 'POST', body: { email, password }, signal: controller.signal })
@@ -156,14 +157,17 @@ export default function App() {
       const failure = toApiError(caught, '')
       if (failure.code === 'ACCOUNT_SUSPENDED') { handleAuthFailure(failure); return }
       setError({ failure, fallback: 'requestFailed' })
-    } finally { if (!controller.signal.aborted) setPending(false) }
+    } finally {
+      request.finish(controller)
+      if (!controller.signal.aborted) setPending(false)
+    }
   }
 
   async function checkAccess(admin: boolean) {
     if (!session || pending) return
+    const controller = request.start()
+    if (!controller) return
     setPending(true); setError(null); setNotice(null); setAdminVerified(false)
-    const controller = new AbortController()
-    requestRef.current = controller
     try {
       if (admin) {
         await api<{ message: string }>('/admin/access', { token: session.accessToken, signal: controller.signal })
@@ -177,7 +181,10 @@ export default function App() {
       const failure = toApiError(caught, '')
       if (isAuthFailure(failure)) handleAuthFailure(failure)
       else setError({ failure, fallback: 'accountCheckFailed' })
-    } finally { if (!controller.signal.aborted) setPending(false) }
+    } finally {
+      request.finish(controller)
+      if (!controller.signal.aborted) setPending(false)
+    }
   }
 
   const adminReports = page === 'reports' || page === 'moderation-actions'

@@ -1,5 +1,6 @@
 package com.gamenews.auth;
 
+import com.gamenews.common.auth.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.net.URI;
@@ -38,7 +39,7 @@ public class AuthController {
 
     @GetMapping("/me")
     AuthService.UserView me(@AuthenticationPrincipal Jwt jwt) {
-        return auth.currentUser(Long.parseLong(jwt.getSubject()));
+        return auth.currentUser(CurrentUser.id(jwt));
     }
 
     @GetMapping("/admin/access")

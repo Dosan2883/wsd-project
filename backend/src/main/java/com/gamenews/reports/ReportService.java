@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenews.articles.Article;
 import com.gamenews.articles.ArticleRepository;
-import com.gamenews.articles.GameRepository;
-import com.gamenews.auth.ApiException;
+import com.gamenews.games.GameRepository;
+import com.gamenews.common.api.ApiException;
 import com.gamenews.auth.UserAccount;
 import com.gamenews.auth.UserRepository;
 import com.gamenews.comments.Comment;
@@ -66,7 +66,6 @@ public class ReportService {
         }
     }
 
-    private static final Sort RECENT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private final ReportRepository reports;
     private final ModerationActionRepository actions;
     private final ArticleRepository articles;
@@ -76,10 +75,13 @@ public class ReportService {
     private final EntityManager entities;
     private final ObjectMapper json;
     private final ModerationUsers moderationUsers;
+    private final ReportQueryService queries;
+    private final ReportSubmissionService submissions;
 
     public ReportService(ReportRepository reports, ModerationActionRepository actions, ArticleRepository articles,
                          GameRepository games, CommentRepository comments, UserRepository users, EntityManager entities,
-                         ObjectMapper json, ModerationUsers moderationUsers) {
+                         ObjectMapper json, ModerationUsers moderationUsers, ReportQueryService queries,
+                         ReportSubmissionService submissions) {
         this.reports = reports;
         this.actions = actions;
         this.articles = articles;
@@ -89,71 +91,33 @@ public class ReportService {
         this.entities = entities;
         this.json = json;
         this.moderationUsers = moderationUsers;
+        this.queries = queries;
+        this.submissions = submissions;
     }
 
     @Transactional
     public ReportView submit(long reporterId, Report.TargetType type, long id, Long evidenceId, Report.Reason reason, String description) {
-        var target = submissionTarget(type, id, evidenceId);
-        if (reports.existsByReporterIdAndTargetTypeAndTargetId(reporterId, type, id)) {
-            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_REPORT", type == Report.TargetType.ARTICLE
-                ? "이미 이 뉴스를 신고했습니다." : "이미 이 대상을 신고했습니다.");
-        }
-        String note = description == null || description.isBlank() ? null : description.strip();
-        return view(reports.saveAndFlush(new Report(reporterId, target.reference(), reason, note, encode(target.snapshot()))));
-    }
-
-    private record SubmissionTarget(Report.Reference reference, Object snapshot) {}
-
-    private SubmissionTarget submissionTarget(Report.TargetType type, long id, Long evidenceId) {
-        if (type == Report.TargetType.ARTICLE) {
-            var article = lockedPublishedArticle(id);
-            return new SubmissionTarget(new Report.Reference(type, id, id, null, null, null), ArticleState.from(article));
-        }
-        long commentId = type == Report.TargetType.COMMENT ? id : evidenceId;
-        long articleId = comments.findArticleId(commentId).orElseThrow(ReportService::commentNotFound);
-        lockedPublishedArticle(articleId);
-        var comment = comments.findForModeration(commentId).orElseThrow(ReportService::commentNotFound);
-        if (comment.getStatus() != Comment.Status.ACTIVE) throw commentNotFound();
-        if (type == Report.TargetType.COMMENT) {
-            return new SubmissionTarget(new Report.Reference(type, id, articleId, commentId, null, null), CommentState.from(comment));
-        }
-        if (!comment.userId().equals(id)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EVIDENCE", "근거 댓글의 작성자와 신고 대상 사용자가 일치해야 합니다.");
-        }
-        var user = users.findForModeration(id).orElseThrow(ReportService::userNotFound);
-        if (user.getStatus() == UserAccount.Status.SUSPENDED) throw conflict("이미 정지된 계정입니다.");
-        return new SubmissionTarget(new Report.Reference(type, id, articleId, null, id, commentId),
-            new UserSnapshot(UserState.from(user), CommentState.from(comment)));
+        return submissions.submit(reporterId, type, id, evidenceId, reason, description);
     }
 
     @Transactional(readOnly = true)
     public Results<ReportView> mine(long reporterId, int page, int size) {
-        return Results.from(reports.findByReporterId(reporterId, PageRequest.of(page, size, RECENT)).map(this::view));
+        return queries.mine(reporterId, page, size);
     }
 
     @Transactional(readOnly = true)
     public Results<InboxItem> inbox(Report.Status status, InboxSort sort, int page, int size) {
-        List<Report.Status> statuses = status == null ? List.of(Report.Status.values()) : List.of(status);
-        return Results.from(reports.inbox(statuses, sort == InboxSort.MOST_REPORTED, PageRequest.of(page, size))
-            .map(row -> new InboxItem(view(row.getReport()), row.getReportCount())));
+        return queries.inbox(status, sort, page, size);
     }
 
     @Transactional(readOnly = true)
     public Detail detail(long id) {
-        var report = reports.findById(id).orElseThrow(ReportService::reportNotFound);
-        Object current = switch (report.targetType) {
-            case ARTICLE -> ArticleState.from(articles.findById(report.articleId).orElseThrow(ReportService::articleNotFound));
-            case COMMENT -> CommentState.from(comments.findById(report.commentId).orElseThrow(ReportService::commentNotFound));
-            case USER -> UserState.from(users.findById(report.reportedUserId).orElseThrow(ReportService::userNotFound));
-        };
-        return detail(report, current);
+        return queries.detail(id);
     }
 
     @Transactional(readOnly = true)
     public Results<ActionView> history(int page, int size) {
-        return Results.from(actions.findAll(PageRequest.of(page, size, RECENT)).map(action -> new ActionView(
-            action.id, action.reportId, action.previousActionId, action.actorId, action.targetType, action.targetId, action.action, action.reason,
-            decode(action.beforeState, AuditState.class), decode(action.afterState, AuditState.class), action.createdAt)));
+        return queries.history(page, size);
     }
 
     @Transactional
@@ -188,7 +152,7 @@ public class ReportService {
         entities.flush();
         actions.saveAndFlush(new ModerationAction(report, actorId, action, note,
             encode(before), encode(auditState(report, target)), now));
-        return detail(report, stateOf(target));
+        return queries.detail(id);
     }
 
     private Object lockTarget(Report report, long actorId) {
@@ -240,16 +204,6 @@ public class ReportService {
 
     private Article lockedArticle(long id) { return articles.findForModeration(id).orElseThrow(ReportService::articleNotFound); }
 
-    private Article lockedPublishedArticle(long id) {
-        var article = lockedArticle(id);
-        if (article.getStatus() != Article.Status.PUBLISHED) throw articleNotFound();
-        return article;
-    }
-
-    private Detail detail(Report report, Object current) {
-        return new Detail(view(report), json.valueToTree(current), reports.countByTargetTypeAndTargetId(report.targetType, report.targetId));
-    }
-
     private static AuditState auditState(Report report, Object target) {
         var state = stateOf(target);
         return new AuditState(state instanceof ArticleState article ? article : null, report.status, report.version,
@@ -274,21 +228,9 @@ public class ReportService {
         };
     }
 
-    private ReportView view(Report report) {
-        return new ReportView(report.id, report.reporterId, report.targetType, report.targetId,
-            report.commentId, report.reportedUserId, report.evidenceCommentId,
-            report.reasonCode, report.description, decode(report.targetSnapshot, JsonNode.class), report.status, report.version,
-            report.resolvedBy, report.resolvedAt, report.resolutionNote, report.createdAt);
-    }
-
     private String encode(Object value) {
         try { return json.writeValueAsString(value); }
         catch (JsonProcessingException error) { throw new IllegalStateException("신고 근거를 저장할 수 없습니다.", error); }
-    }
-
-    private <T> T decode(String value, Class<T> type) {
-        try { return json.readValue(value, type); }
-        catch (JsonProcessingException error) { throw new IllegalStateException("신고 근거를 읽을 수 없습니다.", error); }
     }
 
     private static ApiException reportNotFound() {
@@ -296,7 +238,7 @@ public class ReportService {
     }
 
     private static ApiException articleNotFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, "ARTICLE_NOT_FOUND", "글을 찾을 수 없거나 공개되지 않은 글입니다.");
+        return ApiException.articleNotFound();
     }
 
     private static ApiException commentNotFound() {

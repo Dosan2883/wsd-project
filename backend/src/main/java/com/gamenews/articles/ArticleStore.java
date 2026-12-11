@@ -1,6 +1,8 @@
 package com.gamenews.articles;
 
-import com.gamenews.auth.ApiException;
+import com.gamenews.games.GameRepository;
+
+import com.gamenews.common.api.ApiException;
 import com.gamenews.common.SafeUrls;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.*;

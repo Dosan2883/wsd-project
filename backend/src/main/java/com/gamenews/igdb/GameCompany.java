@@ -1,6 +1,6 @@
 package com.gamenews.igdb;
 
-import com.gamenews.articles.Game;
+import com.gamenews.games.Game;
 import jakarta.persistence.*;
 
 @Entity
