@@ -1,7 +1,7 @@
 [
   {
     "id": "018d0000-0000-7000-8000-000000000001",
-    "historyLow": {"amount": 29900.10, "currency": "KRW"},
+    "historyLow": {"all": {"amount": 29900.10, "currency": "KRW"}, "y1": null, "m3": null},
     "deals": [
       {
         "shop": {"id": 61, "name": "Steam"},
@@ -19,6 +19,13 @@
         "regular": {"amount": 60000, "currency": "KRW"},
         "cut": 20,
         "url": "https://shop.example.com/gog"
+      },
+      {
+        "shop": {"id": 61, "name": "Steam"},
+        "price": {"amount": 45000, "currency": "KRW"},
+        "regular": {"amount": 59800.25, "currency": "KRW"},
+        "cut": 25,
+        "url": "https://shop.example.com/steam-duplicate"
       }
     ]
   },

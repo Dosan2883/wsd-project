@@ -135,7 +135,7 @@ export default function ArticleBrowser({ token, onSessionExpired }: { token?: st
   const searched = Boolean(route.q || route.gameId || route.steamAppId || route.onlyBookmarkedGames)
   const pageMissing = list && list.totalPages > 0 && list.page >= list.totalPages
   const archiveEligible = Boolean(route.gameId || route.steamAppId) && !route.q.trim() && !route.onlyBookmarkedGames
-  const lastPage = list && !pageMissing && list.totalPages > 0 && list.page + 1 >= list.totalPages
+  const lastPage = list && !pageMissing && (list.totalPages === 0 ? list.canLoadOlder : list.page + 1 >= list.totalPages)
   return <main className="news-layout">
     <div className="news-heading"><div><span className="eyebrow">{t('gameNews')}</span><h1>{t(route.id ? 'articleDetailHeading' : 'articleListHeading')}</h1><p>{t('articleIntro')}</p></div><span className="news-mark" aria-hidden="true">G.</span></div>
     {!route.id && !route.invalid && <form className="news-filters" onSubmit={search} role="search">

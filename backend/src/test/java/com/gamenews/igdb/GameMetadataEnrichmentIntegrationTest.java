@@ -30,12 +30,12 @@ class GameMetadataEnrichmentIntegrationTest {
         when(igdb.available()).thenReturn(true);
         when(igdb.fetch(List.of(mapped.getSteamAppId(), unmapped.getSteamAppId()))).thenReturn(Map.of(mapped.getSteamAppId(),
             new IgdbGateway.Metadata(99901L, "IGDB 소개", LocalDate.of(2024, 12, 2), "cover12",
-                List.of("전략"), List.of("PC"), null, List.of())));
+                List.of("전략"), List.of("PC"), null, List.of(), "IGDB Game")));
         when(steam.fetch(unmapped.getSteamAppId())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return Optional.of(new SteamAppDetailsClient.Details("스팀 소개", LocalDate.of(2025, 6, 1), List.of("어드벤처"),
                 List.of("Windows"), "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/999002/header.jpg",
-                "https://example.com", List.of("개발사"), List.of("배급사")));
+                "https://example.com", List.of("개발사"), List.of("배급사"), "Steam Game"));
         });
 
         assertThat(service.syncTargets(List.of(mapped.getId(), unmapped.getId()), true))

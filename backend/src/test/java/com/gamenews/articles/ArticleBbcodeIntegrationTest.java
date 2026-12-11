@@ -71,7 +71,7 @@ class ArticleBbcodeIntegrationTest {
         article.setGame(corrected);
         long before = articles.saveAndFlush(article).getVersion();
         var draft = new ArticleStore.Draft(source.getId(), game.getId(), "hidden", "재수집 제목", "재수집 평문",
-            "https://example.com/changed", PUBLISHED.plusSeconds(60), false, "재수집 발췌", null,
+            "https://example.com/changed", PUBLISHED.plusSeconds(60), "재수집 발췌", null,
             "[b]채워 넣은 원문[/b]", Article.BodyFormat.STEAM_BBCODE);
 
         var stored = store.store(draft);
@@ -117,9 +117,9 @@ class ArticleBbcodeIntegrationTest {
         for (var draft : List.of(
             richDraft("blank", " "), richDraft("large", "a".repeat(200001)),
             new ArticleStore.Draft(source.getId(), game.getId(), "missing", "기존 기사", PLAIN,
-                "https://example.com/original", PUBLISHED, false, PLAIN, null, null, Article.BodyFormat.STEAM_BBCODE),
+                "https://example.com/original", PUBLISHED, PLAIN, null, null, Article.BodyFormat.STEAM_BBCODE),
             new ArticleStore.Draft(source.getId(), game.getId(), "mismatch", "기존 기사", PLAIN,
-                "https://example.com/original", PUBLISHED, false, PLAIN, null, "[b]서식[/b]", Article.BodyFormat.PLAIN))) {
+                "https://example.com/original", PUBLISHED, PLAIN, null, "[b]서식[/b]", Article.BodyFormat.PLAIN))) {
             assertThatThrownBy(() -> store.store(draft)).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo("INVALID_ARTICLE"));
         }
@@ -128,10 +128,10 @@ class ArticleBbcodeIntegrationTest {
 
     private ArticleStore.Draft plainDraft(String externalId) {
         return new ArticleStore.Draft(source.getId(), game.getId(), externalId, "기존 기사", PLAIN,
-            "https://example.com/original", PUBLISHED, false);
+            "https://example.com/original", PUBLISHED, PLAIN, null, null, Article.BodyFormat.PLAIN);
     }
     private ArticleStore.Draft richDraft(String externalId, String bbcode) {
         return new ArticleStore.Draft(source.getId(), game.getId(), externalId, "기존 기사", PLAIN,
-            "https://example.com/original", PUBLISHED, false, PLAIN, null, bbcode, Article.BodyFormat.STEAM_BBCODE);
+            "https://example.com/original", PUBLISHED, PLAIN, null, bbcode, Article.BodyFormat.STEAM_BBCODE);
     }
 }

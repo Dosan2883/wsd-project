@@ -7,7 +7,7 @@ import { LocaleProvider } from './i18n/LocaleContext'
 import { readSession, rememberSession } from './session'
 
 const game = { id: 1, name: 'Dota 2', steamAppId: 570 }
-const summary = { id: 1, title: 'Dota 2 소식', excerpt: '목록 발췌', game, source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-11-17T03:00:00Z', demo: false }
+const summary = { id: 1, title: 'Dota 2 소식', excerpt: '목록 발췌', game, source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-11-17T03:00:00Z' }
 const article = { ...summary, body: '저장한 본문\n<script>실행하면 안 됩니다</script>', originalUrl: 'https://store.steampowered.com/app/570/', createdAt: '2026-11-17T03:00:00Z' }
 const list = { items: [summary], page: 0, size: 10, totalElements: 1, totalPages: 1 }
 const user = { id: 1, email: 'reader@example.com', role: 'USER', status: 'ACTIVE', createdAt: '2026-11-12T00:00:00Z' }
@@ -181,7 +181,7 @@ describe('비회원 뉴스 열람', () => {
     await actor.type(screen.getByLabelText('게임 이름'), 'Terraria')
     await actor.click(screen.getByRole('button', { name: '게임 검색' }))
     await actor.click(await screen.findByRole('button', { name: '다음 게임' }))
-    expect(fetch).toHaveBeenCalledWith('/api/games/steam?q=Terraria&page=1', expect.objectContaining({ headers: {} }))
+    expect(fetch).toHaveBeenCalledWith('/api/games/steam?q=Terraria&page=1&language=ko', expect.objectContaining({ headers: {} }))
     await actor.click(await screen.findByRole('button', { name: 'Terraria' }))
     expect(await screen.findByRole('heading', { name: '이 게임의 뉴스가 아직 없습니다' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/articles?page=0&size=10&q=&steamAppId=105600&gameName=Terraria', expect.anything())

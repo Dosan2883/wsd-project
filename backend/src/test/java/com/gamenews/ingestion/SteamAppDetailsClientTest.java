@@ -6,7 +6,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,10 +23,10 @@ class SteamAppDetailsClientTest {
             }}}
             """;
         var bytes = response.getBytes(StandardCharsets.UTF_8);
-        var query = new AtomicReference<String>();
+        var queries = new CopyOnWriteArrayList<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/appdetails", exchange -> {
-            query.set(exchange.getRequestURI().getRawQuery());
+            queries.add(exchange.getRequestURI().getRawQuery());
             try (exchange) {
                 exchange.sendResponseHeaders(200, bytes.length);
                 exchange.getResponseBody().write(bytes);
@@ -37,7 +37,7 @@ class SteamAppDetailsClientTest {
             var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/appdetails");
             var client = new SteamAppDetailsClient(new ObjectMapper(), endpoint, new ExternalHttpSupport(1000, 0, 4096));
             var details = client.fetch(42).orElseThrow();
-            assertThat(query.get()).isEqualTo("appids=42&l=koreana&cc=kr");
+            assertThat(queries).containsExactly("appids=42&l=koreana&cc=kr", "appids=42&l=english&cc=us");
             assertThat(details.summary()).isEqualTo("게임 소개");
             assertThat(details.releaseDate()).isEqualTo(LocalDate.of(2025, 1, 2));
             assertThat(details.genres()).containsExactly("전략");

@@ -19,7 +19,11 @@ export function formatDate(iso: string | null | undefined, locale: Locale) {
 }
 
 export function formatCurrency(amount: number, currency: string, locale: Locale) {
-  return new Intl.NumberFormat(localeTags[locale], { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
+  try {
+    return new Intl.NumberFormat(localeTags[locale], { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
+  } catch {
+    return `${amount} ${currency}`
+  }
 }
 
 export function formatNumber(amount: number, locale: Locale) {

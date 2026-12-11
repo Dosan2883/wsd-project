@@ -38,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:startup-sync-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-    "ingestion.steam.enabled=true", "sync.pipeline.catalog-target-games=5"
+    "ingestion.steam.enabled=true", "sync.pipeline.catalog-target-games=5",
+    "integration.itad.enabled=true", "integration.itad.api-key=local-test-key"
 })
 @AutoConfigureMockMvc
 class StartupSyncIntegrationTest {
@@ -92,7 +93,7 @@ class StartupSyncIntegrationTest {
             return new SteamIngestionService.TargetResult(run, Set.of(1L), 0L);
         });
         when(metadata.syncTargets(Set.of(1L), false)).thenThrow(new IllegalStateException("외부 오류 상세"));
-        when(itad.syncAll(null)).thenReturn(new ItadPriceService.SyncResult(1, 1, 0, 0, 0));
+        when(itad.syncTargets(null, null, false)).thenReturn(new ItadPriceService.SyncResult(1, 1, 0, 0, 0));
 
         try {
             mvc.perform(runAs(admin)).andExpect(status().isAccepted());
@@ -121,7 +122,7 @@ class StartupSyncIntegrationTest {
         var order = inOrder(steam, metadata, itad);
         order.verify(steam).collectUpTo(eq(IngestionRun.Trigger.MANUAL), eq(500), any(LongConsumer.class));
         order.verify(metadata).syncTargets(Set.of(1L), false);
-        order.verify(itad).syncAll(null);
+        order.verify(itad).syncTargets(null, null, false);
     }
 
     private String createToken(String email, UserAccount.Role role) {

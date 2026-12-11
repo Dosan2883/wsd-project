@@ -48,13 +48,14 @@ public final class ExternalHttpSupport {
         int timeout = request.timeout().map(value -> (int) Math.min(Integer.MAX_VALUE, Math.max(1, value.toMillis())))
             .orElse(timeoutMs);
         int attempts = Math.min(2, Math.max(0, retries));
-        checkCooldown(host);
+        Instant ownCooldownUntil = null;
+        checkCooldown(host, ownCooldownUntil);
         for (int attempt = 0; attempt <= attempts; attempt++) {
             CompletableFuture<HttpResponse<byte[]>> future = null;
             try {
                 HttpResponse<byte[]> response;
                 try (var permit = gate.enter()) {
-                    checkCooldown(host);
+                    checkCooldown(host, ownCooldownUntil);
                     future = http.sendAsync(request, info -> new LimitedResponseBody(bodyLimit));
                     try { response = future.get(timeout, TimeUnit.MILLISECONDS); }
                     catch (InterruptedException | TimeoutException | ExecutionException error) {
@@ -69,6 +70,7 @@ public final class ExternalHttpSupport {
                     Instant now = Instant.now();
                     Instant until = delay > Duration.ofDays(365).toMillis() ? Instant.MAX : now.plusMillis(delay);
                     retryNotBefore.merge(host, until, (current, next) -> current.isAfter(next) ? current : next);
+                    ownCooldownUntil = until;
                 }
                 if (attempt == attempts || delay > 30000) throw new FetchException("외부 서버 HTTP " + status + " 오류로 동기화에 실패했습니다.");
                 pause.sleep(delay);
@@ -89,9 +91,9 @@ public final class ExternalHttpSupport {
         }
         throw new FetchException("외부 서버 요청에 실패했습니다.");
     }
-    private void checkCooldown(String host) {
+    private void checkCooldown(String host, Instant ownCooldownUntil) {
         Instant retryAt = retryNotBefore.get(host);
-        if (retryAt != null && Instant.now().isBefore(retryAt)) {
+        if (retryAt != null && Instant.now().isBefore(retryAt) && !retryAt.equals(ownCooldownUntil)) {
             throw new FetchException("외부 서버 요청 제한으로 동기화를 잠시 보류합니다.");
         }
     }

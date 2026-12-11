@@ -21,7 +21,10 @@ export default function ReportForm({ id, token, onAuthFailure, targetType = 'ART
   const [pending, setPending] = useState(false)
   const request = useRef<AbortController | null>(null)
 
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
+  }, [id, token, targetType, evidenceCommentId])
 
   async function submit(event: FormEvent) {
     event.preventDefault()

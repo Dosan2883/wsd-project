@@ -53,7 +53,7 @@ public class GameDetailService {
         String cover = GameMetadataFormatter.coverUrl(game.getCoverImageId(), game.getHeaderImageUrl());
         Instant syncedAt = game.getMetadataSource() == Game.MetadataSource.STEAM ? game.getSteamMetadataSyncedAt() : game.getIgdbSyncedAt();
         // 컨트롤러의 Steam 수집 경로를 거치지 않고 DB의 공개 기사만 조회한다.
-        var latest = articles.list(0, 5, id, null, "").items();
+        var latest = articles.listRequest(0, 5, id, null, "", null, false).page().items();
         return new Detail(id, game.getName(), game.getEnglishName(), game.getSteamAppId(), game.getIgdbId(), game.getSummary(), game.getReleaseDate(),
             cover, GameMetadataFormatter.names(json, game.getGenres()), GameMetadataFormatter.names(json, game.getPlatforms()), IgdbSyncService.safeUrl(game.getOfficialUrl()),
             game.getIgdbSyncStatus(), game.getMetadataSource(), syncedAt,

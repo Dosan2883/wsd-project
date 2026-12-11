@@ -39,13 +39,21 @@ public class ItadPriceStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveRefresh(long gameId, String expectedItadId, String mappedItadId, String country,
                             GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
-                            Instant expiresAt, String error, Instant startedAt) {
-        saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, offers, now, expiresAt, error, startedAt);
+                            Instant expiresAt, String error, Instant startedAt, long maxStaleHours) {
+        saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, offers, now, expiresAt, error,
+            startedAt, maxStaleHours);
     }
 
     private GamePriceSnapshot.Status saveSnapshot(long gameId, String expectedItadId, String mappedItadId, String country,
                                                   GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
                                                   Instant expiresAt, String error, Instant startedAt) {
+        return saveSnapshot(gameId, expectedItadId, mappedItadId, country, status, quote, offers, now, expiresAt, error,
+            startedAt, Long.MAX_VALUE);
+    }
+
+    private GamePriceSnapshot.Status saveSnapshot(long gameId, String expectedItadId, String mappedItadId, String country,
+                                                  GamePriceSnapshot.Status status, ItadGateway.Quote quote, List<ItadGateway.StoreOffer> offers, Instant now,
+                                                  Instant expiresAt, String error, Instant startedAt, long maxStaleHours) {
         if (status == null || (status == GamePriceSnapshot.Status.AVAILABLE) != (quote != null)) {
             throw new IllegalArgumentException("가격 상태와 상점 가격 정보가 일치하지 않습니다.");
         }
@@ -58,7 +66,9 @@ public class ItadPriceStore {
         if (startedAt != null && snapshot != null) {
             boolean collectedAfterStart = !snapshot.getFetchedAt().isBefore(startedAt);
             boolean emptyResult = status == GamePriceSnapshot.Status.NO_LISTING || status == GamePriceSnapshot.Status.UNMAPPED;
-            if (collectedAfterStart || emptyResult && snapshot.getStatus() == GamePriceSnapshot.Status.AVAILABLE) return status;
+            boolean staleBeyondLimit = !startedAt.isBefore(snapshot.getFetchedAt().plus(maxStaleHours,
+                java.time.temporal.ChronoUnit.HOURS));
+            if (collectedAfterStart || emptyResult && snapshot.getStatus() == GamePriceSnapshot.Status.AVAILABLE && !staleBeyondLimit) return status;
         }
         if (mappedItadId != null && !mappedItadId.equals(game.getItadId())) {
             if (games.existsByItadIdIgnoreCaseAndIdNot(mappedItadId, gameId)) {

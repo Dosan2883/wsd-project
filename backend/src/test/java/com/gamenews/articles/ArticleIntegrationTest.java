@@ -52,7 +52,7 @@ class ArticleIntegrationTest {
 
     ArticleStore.Draft draft(String externalId, String title, Long gameId, Instant published) {
         return new ArticleStore.Draft(source.getId(), gameId, externalId, title, "본문입니다.\n<script>alert('실행 금지')</script>",
-            "https://example.com/news/" + externalId, published, false);
+            "https://example.com/news/" + externalId, published, "본문입니다.", null, null, Article.BodyFormat.PLAIN);
     }
     Long save(String externalId, String title) { return store.store(draft(externalId, title, game.getId(), publishedAt)).id(); }
 
@@ -163,7 +163,8 @@ class ArticleIntegrationTest {
 
     @Test void 잘못된원문주소출처본문은저장하지않는다() {
         for (String url : List.of("javascript:alert(1)", "file:///etc/passwd", "https://user:pass@example.com", "깨진 주소")) {
-            var invalid = new ArticleStore.Draft(source.getId(), game.getId(), "invalid", "제목", "본문", url, publishedAt, false);
+            var invalid = new ArticleStore.Draft(source.getId(), game.getId(), "invalid", "제목", "본문", url, publishedAt,
+                "본문", null, null, Article.BodyFormat.PLAIN);
             assertThatThrownBy(() -> store.store(invalid)).isInstanceOf(ApiException.class);
         }
         assertThatThrownBy(() -> store.store(draft("unknown", "제목", 999999L, publishedAt))).isInstanceOf(ApiException.class);

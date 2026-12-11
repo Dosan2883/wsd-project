@@ -6,7 +6,7 @@ export default function HeaderNav({ session, page, restoring, onLogout }: {
   session: Session | null; page: string; restoring: boolean; onLogout: () => void
 }) {
   const { locale, setLocale, t } = useLocale()
-  const { country, countries, selectCountry, loadFailed, retry } = useRegion()
+  const { enabled, country, countries, selectCountry, loadFailed, retry } = useRegion()
   const adminReports = page === 'reports' || page === 'moderation-actions'
   return <header className="header">
     <a href="#/articles" className="brand" aria-label={t('homeLink')}><span className="brand-icon">G</span> GAMELOG<span className="brand-dot">.</span></a>
@@ -30,7 +30,7 @@ export default function HeaderNav({ session, page, restoring, onLogout }: {
       <a className="text-button" href="#/signup" aria-current={page === 'signup' ? 'page' : undefined}>{t('navSignup')}</a>
     </nav>}
     <div className="header-preferences">
-      {country && countries.length > 0 && <label className="preference-label">{t('regionSelect')}
+      {enabled && country && countries.length > 0 && <label className="preference-label">{t('regionSelect')}
         <select aria-label={t('regionSelect')} value={country} onChange={event => selectCountry(event.target.value)}>
           {countries.map(option => <option key={option.code} value={option.code}>{countryLabel(option.code, t)} · {option.currency}</option>)}
         </select>

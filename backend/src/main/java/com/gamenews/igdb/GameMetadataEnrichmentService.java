@@ -59,7 +59,7 @@ public class GameMetadataEnrichmentService {
             var targets = games.findAllById(selected).stream().sorted(Comparator.comparing(Game::getId)).toList();
             Instant now = Instant.now();
             for (var game : targets) {
-                if ((igdbAvailable && hasIgdbDetails(game)) || (skipFresh && game.getEnglishName() != null && isSteamFresh(game, now))) {
+                if ((igdbAvailable && hasIgdbDetails(game)) || (skipFresh && isSteamFresh(game, now))) {
                     available++;
                     continue;
                 }
@@ -98,7 +98,8 @@ public class GameMetadataEnrichmentService {
     }
 
     private boolean syncSteam(Game target) {
-        var details = steam.fetch(target.getSteamAppId()).orElse(null);
+        var details = (target.getEnglishName() == null ? steam.fetch(target.getSteamAppId())
+            : steam.fetchLocalizedDetails(target.getSteamAppId())).orElse(null);
         if (details == null) return false;
         String genres = IgdbSyncService.encodeNames(json, details.genres(), 500);
         String platforms = IgdbSyncService.encodeNames(json, details.platforms(), 500);

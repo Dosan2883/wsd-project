@@ -78,7 +78,7 @@ public class IgdbSyncService {
     private boolean needsSync(Game game, Instant now) {
         var status = game.getIgdbSyncStatus();
         Instant syncedAt = game.getIgdbSyncedAt();
-        return game.getEnglishName() == null || status == Game.IgdbSyncStatus.PENDING || status == Game.IgdbSyncStatus.FAILED || syncedAt == null
+        return status == Game.IgdbSyncStatus.PENDING || status == Game.IgdbSyncStatus.FAILED || syncedAt == null
             || Duration.between(syncedAt, now).toHours() >= properties.getStaleHours();
     }
 

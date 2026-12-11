@@ -88,6 +88,7 @@ export function ReportDetailScreen({ id, goBack, ...access }: Access & { id: num
   const { t } = useLocale()
   const { data, error, reload } = useReportData<ReportDetail>(`/admin/reports/${id}`, access)
   const [updated, setUpdated] = useState<ReportDetail | null>(null)
+  useEffect(() => setUpdated(null), [id])
   const detail = updated ?? data
   return <main className="news-layout report-layout">
     <button className="text-button back-to-list" type="button" onClick={goBack}>{t('adminBackToReports')}</button>

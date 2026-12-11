@@ -37,8 +37,11 @@ export default function BookmarkList({ token, onAuthFailure }: {
     if (country) params.set('country', country)
     api<Bookmarks>(`/me/bookmarks?${params}`, { token, signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return
-      if (result.items.length === 0 && page > 0) setPage(Math.max(0, result.totalPages - 1))
-      else setData(result)
+      if (result.items.length === 0 && page > 0) {
+        const lastPage = Math.max(0, result.totalPages - 1)
+        if (lastPage !== page) setPage(lastPage)
+        else setData(result)
+      } else setData(result)
     }).catch(caught => {
       if (controller.signal.aborted) return
       const failure = toApiError(caught, '')

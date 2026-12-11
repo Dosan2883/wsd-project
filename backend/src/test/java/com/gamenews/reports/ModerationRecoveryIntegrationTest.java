@@ -2,6 +2,7 @@ package com.gamenews.reports;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenews.articles.Article;
 import com.gamenews.articles.ArticleRepository;
 import com.gamenews.articles.ArticleStore;
 import com.gamenews.articles.Game;
@@ -71,7 +72,7 @@ class ModerationRecoveryIntegrationTest {
         var source = sources.saveAndFlush(new Source("recovery-test", "복구 검증 출처"));
         var game = games.saveAndFlush(new Game("복구 검증 게임", 570L));
         articleId = store.store(new ArticleStore.Draft(source.getId(), game.getId(), "recovery-1", "복구할 뉴스", "보존할 본문",
-            "https://example.com/recovery", Instant.now(), false)).id();
+            "https://example.com/recovery", Instant.now(), "보존할 본문", null, null, Article.BodyFormat.PLAIN)).id();
     }
 
     private String login(String email) throws Exception {

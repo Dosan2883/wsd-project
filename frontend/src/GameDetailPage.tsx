@@ -109,7 +109,7 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
           {game.supporting.length > 0 && <CompanyList title={t('detailSupporting')} companies={game.supporting} />}
         </div>
       </article>
-      <GamePriceCard key={game.id} gameId={game.id} data={game.price} />
+      <GamePriceCard key={game.id} data={game.price} />
       <section className="game-latest-news" aria-labelledby="game-latest-title">
         <div className="list-summary"><h2 id="game-latest-title">{t('detailLatest')}</h2><a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('detailAllNews')}</a></div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>

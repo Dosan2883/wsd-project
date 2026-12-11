@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,6 +91,27 @@ class ItadPriceBatchReadTest {
         assertThat(result.get(6L).status()).isEqualTo("UNMAPPED");
         verify(snapshots, times(1)).findByGameIdInAndCountryCode(ids, "KR");
         verifyNoInteractions(gateway, store, lease);
+    }
+
+    @Test void 배치가격은영속스냅샷ID로스토어오퍼개수를함께읽는다() {
+        var ids = List.of(1L);
+        var cached = snapshot(1, "KR", GamePriceSnapshot.Status.AVAILABLE,
+            quote("12000", "KRW"), now, now.plus(1, ChronoUnit.HOURS));
+        ReflectionTestUtils.setField(cached, "id", 101L);
+        when(snapshots.findByGameIdInAndCountryCode(ids, "KR")).thenReturn(List.of(cached));
+        when(snapshots.countStorePrices(List.of(101L))).thenReturn(List.of(new GamePriceSnapshotRepository.StoreCount() {
+            @Override public Long getSnapshotId() { return 101L; }
+            @Override public long getOfferCount() { return 2; }
+        }));
+
+        var result = service.readBatch(ids, "KR");
+
+        assertThat(result.get(1L).offerCount()).isEqualTo(2);
+        assertThat(result.get(1L).offers()).isEmpty();
+        verify(snapshots).findByGameIdInAndCountryCode(ids, "KR");
+        verify(snapshots).countStorePrices(List.of(101L));
+        verifyNoMoreInteractions(snapshots);
+        verifyNoInteractions(games, gateway, store, lease);
     }
 
     @ParameterizedTest

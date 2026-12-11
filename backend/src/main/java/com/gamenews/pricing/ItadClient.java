@@ -86,16 +86,16 @@ public class ItadClient implements ItadGateway {
     }
 
     @Override
-    public Map<String, PriceResult> overview(List<String> itadIds, String country) {
-        return overview(itadIds, country, properties.getTimeoutMs(), properties.getMaxRetries());
+    public Map<String, PriceResult> prices(List<String> itadIds, String country) {
+        return prices(itadIds, country, properties.getTimeoutMs(), properties.getMaxRetries());
     }
 
     @Override
-    public Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs) {
-        return overview(itadIds, country, Math.min(timeoutMs, properties.getTimeoutMs()), 0);
+    public Map<String, PriceResult> prices(List<String> itadIds, String country, int timeoutMs) {
+        return prices(itadIds, country, Math.min(timeoutMs, properties.getTimeoutMs()), 0);
     }
 
-    private Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs, int maxRetries) {
+    private Map<String, PriceResult> prices(List<String> itadIds, String country, int timeoutMs, int maxRetries) {
         if (itadIds == null) throw new ItadException("ITAD 게임 식별자가 올바르지 않습니다.");
         var uniqueIds = itadIds.stream().map(ItadGateway::normalizeId).distinct().toList();
         if (uniqueIds.contains(null)) {
@@ -174,8 +174,10 @@ public class ItadClient implements ItadGateway {
     }
 
     private static Quote quote(StoreOffer offer, JsonNode lowest) {
-        BigDecimal historicalLow = amount(lowest.path("amount"));
-        String historicalCurrency = currency(lowest.path("currency"));
+        JsonNode allTimeLow = lowest.path("all");
+        if (!allTimeLow.isObject()) allTimeLow = lowest;
+        BigDecimal historicalLow = amount(allTimeLow.path("amount"));
+        String historicalCurrency = currency(allTimeLow.path("currency"));
         if (historicalLow == null || historicalCurrency == null) {
             historicalLow = null;
             historicalCurrency = null;

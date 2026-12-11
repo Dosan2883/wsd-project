@@ -65,7 +65,7 @@ class ItadClientTest {
 
     @Test void 정상가격과무료와가격없음과잘못된항목을구분한다() throws Exception {
         doReturn(response(200, fixture("prices-kr.json"))).when(http).send(any(), any(), anyInt(), anyInt());
-        var result = client.overview(List.of(PAID, FREE, NO_LISTING, UNSAFE_LINK, INVALID_QUOTE, MISSING), "KR");
+        var result = client.prices(List.of(PAID, FREE, NO_LISTING, UNSAFE_LINK, INVALID_QUOTE, MISSING), "KR");
 
         var paid = result.get(PAID).quote();
         assertThat(paid.currentPrice()).isEqualByComparingTo("39800.25");
@@ -76,6 +76,13 @@ class ItadClientTest {
         assertThat(paid.shopName()).isEqualTo("Steam");
         assertThat(paid.discountPercent()).isEqualTo(33);
         assertThat(paid.dealUrl()).isEqualTo("https://shop.example.com/paid?ref=example&target=pc%2Fgame");
+        var paidOffers = result.get(PAID).offers();
+        assertThat(paidOffers).extracting(ItadGateway.StoreOffer::shopName).containsExactly("Steam", "GOG");
+        assertThat(paidOffers.get(0).currentPrice()).isEqualByComparingTo("39800.25");
+        assertThat(paidOffers.get(1).currentPrice()).isEqualByComparingTo("48000");
+        assertThat(paidOffers.getFirst().voucher()).isEqualTo("EXAMPLE");
+        assertThat(paidOffers.getFirst().drm()).containsExactly("Steam");
+        assertThat(paidOffers.getFirst().expiryAt()).isEqualTo(java.time.OffsetDateTime.parse("2027-01-01T12:00:00+09:00").toInstant());
         assertThat(result.get(FREE).quote().currentPrice()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(result.get(FREE).quote().regularPrice()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(result).doesNotContainKeys(NO_LISTING, MISSING);
@@ -92,15 +99,15 @@ class ItadClientTest {
 
     @Test void 빈목록과잘못된최상위형식은서로다르게처리한다() {
         doReturn(response(200, "[]"), response(200, "{}")).when(http).send(any(), any(), anyInt(), anyInt());
-        assertThat(client.overview(List.of(PAID), "US")).isEmpty();
-        assertThatThrownBy(() -> client.overview(List.of(PAID), "US")).isInstanceOf(ItadException.class)
+        assertThat(client.prices(List.of(PAID), "US")).isEmpty();
+        assertThatThrownBy(() -> client.prices(List.of(PAID), "US")).isInstanceOf(ItadException.class)
             .hasMessage("ITAD 가격 응답 형식이 올바르지 않습니다.");
     }
 
     @Test void 가격조회배치는200건으로나눈다() throws Exception {
         doReturn(response(200, "[]")).when(http).send(any(), any(), anyInt(), anyInt());
         var ids = LongStream.rangeClosed(1, 201).mapToObj(index -> "018d0000-0000-7000-8000-%012d".formatted(index)).toList();
-        assertThat(client.overview(ids, "US")).isEmpty();
+        assertThat(client.prices(ids, "US")).isEmpty();
 
         var requests = ArgumentCaptor.forClass(HttpRequest.class);
         verify(http, times(2)).send(requests.capture(), any(), anyInt(), anyInt());
@@ -115,7 +122,7 @@ class ItadClientTest {
     }
 
     @Test void 잘못된국가와키누락은외부요청없이거절한다() {
-        assertThatThrownBy(() -> client.overview(List.of(PAID), "ZZ")).isInstanceOf(ItadException.class);
+        assertThatThrownBy(() -> client.prices(List.of(PAID), "ZZ")).isInstanceOf(ItadException.class);
         properties.setApiKey("");
         assertThat(properties.isAvailable()).isFalse();
         assertThatThrownBy(() -> client.lookupSteamIds(List.of(730L))).isInstanceOf(ItadException.class);

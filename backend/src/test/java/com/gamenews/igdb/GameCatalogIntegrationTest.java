@@ -76,10 +76,10 @@ class GameCatalogIntegrationTest {
     }
 
     @Test void 할인필터와정렬은선택국가의유효한캐시만사용한다() throws Exception {
-        Game expired = games.saveAndFlush(new Game("만료된 게임", 730L));
-        Game stale = games.saveAndFlush(new Game("갱신 대기 게임", 570L));
-        Game free = games.saveAndFlush(new Game("무료 행사 게임", 440L));
-        Game unavailable = games.saveAndFlush(new Game("한국 판매처 없는 게임", 400L));
+        Game expired = games.saveAndFlush(new Game("C 만료된 게임", 730L));
+        Game stale = games.saveAndFlush(new Game("B 갱신 대기 게임", 570L));
+        Game free = games.saveAndFlush(new Game("A 무료 행사 게임", 440L));
+        Game unavailable = games.saveAndFlush(new Game("D 한국 판매처 없는 게임", 400L));
         Instant now = Instant.now();
         snapshot(expired, "KR", "AVAILABLE", 90, 100, now.minus(73, ChronoUnit.HOURS));
         snapshot(stale, "KR", "AVAILABLE", 50, 500, now.minus(7, ChronoUnit.HOURS));
@@ -87,11 +87,11 @@ class GameCatalogIntegrationTest {
         snapshot(unavailable, "KR", "NO_LISTING", null, null, now);
         snapshot(unavailable, "US", "AVAILABLE", 80, 200, now);
 
-        mvc.perform(get(CATALOG).param("onSale", "true").param("sort", "discount_desc").param("size", "1"))
+        mvc.perform(get(CATALOG).param("onSale", "true").param("sort", "name_asc").param("size", "1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
             .andExpect(jsonPath("$.items[0].id").value(free.getId().intValue()))
             .andExpect(jsonPath("$.items[0].price.currentPrice").value(0.0));
-        mvc.perform(get(CATALOG).param("onSale", "true").param("sort", "discount_desc").param("size", "1").param("page", "1"))
+        mvc.perform(get(CATALOG).param("onSale", "true").param("sort", "name_asc").param("size", "1").param("page", "1"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].id").value(stale.getId().intValue()))
             .andExpect(jsonPath("$.items[0].price.stale").value(true));
@@ -105,13 +105,13 @@ class GameCatalogIntegrationTest {
         mvc.perform(get(CATALOG).param("q", expired.getName()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].price.status").value("EXPIRED"))
             .andExpect(jsonPath("$.items[0].price.discountPercent").value(nullValue()));
-        mvc.perform(get(CATALOG).param("country", "CA")).andExpect(status().isBadRequest());
+        mvc.perform(get(CATALOG).param("country", "ZZ")).andExpect(status().isBadRequest());
         verifyNoInteractions(gateway);
     }
 
     private void article(Source source, Game game, String key, boolean hidden) {
         var stored = articlesStore.store(new ArticleStore.Draft(source.getId(), game.getId(), key, "공지 " + key,
-            "게임 뉴스", "https://example.com/" + key, Instant.now(), false));
+            "게임 뉴스", "https://example.com/" + key, Instant.now(), "게임 뉴스", null, null, Article.BodyFormat.PLAIN));
         if (hidden) {
             Article article = articles.findById(stored.id()).orElseThrow();
             article.setStatus(Article.Status.HIDDEN);

@@ -258,7 +258,9 @@ public class SteamIngestionService {
             int count = pageSize(target - batch.publishedCount, archives.size(), 100);
             var archive = archives.removeFirst();
             var result = collectPage(batch, archive.game(), new NewsPage(count, archive.endDate()), onPublishedCount);
-            if (!result.pageFailed && result.nextEndDate != null && result.nextEndDate < archive.endDate()) {
+            if (!result.pageFailed && (result.nextEndDate == null || result.nextEndDate >= archive.endDate())) {
+                games.exhaustArchive(archive.game().getId(), archive.endDate(), Instant.now());
+            } else if (!result.pageFailed) {
                 games.advanceArchiveCursor(archive.game().getId(), result.nextEndDate, Instant.now());
                 archives.addLast(new ArchivePage(archive.game(), result.nextEndDate, archive.firstPageSize()));
             }
@@ -307,11 +309,11 @@ public class SteamIngestionService {
         return (int) Math.min(max, Math.max(10, Math.ceilDiv(missing, games) + 2));
     }
 
-    public void collectForApp(long appId, String gameName) {
+    public void collectForApp(long appId) {
         if (!properties.isEnabled()) return;
         try {
             Source source = catalog.source();
-            if (source.isActive()) collectGame(source, appId, gameName, true, null, () -> {});
+            if (source.isActive()) collectGame(source, appId, null, true, null, () -> {});
         } catch (RuntimeException error) {
             LoggerFactory.getLogger(getClass()).warn("AppID {} 즉시 수집 준비 실패: {}", appId, error.getClass().getSimpleName());
         }
@@ -409,6 +411,8 @@ public class SteamIngestionService {
                     result.fail("AppID " + appId + " 항목 " + (i + 1) + ": " + itemError(error));
                 }
             }
+        } catch (IngestionLease.LeaseLostException lost) {
+            throw lost;
         } catch (RuntimeException error) {
             result.pageFailed = true;
             result.fail("AppID " + appId + ": " + (error instanceof SteamNewsClient.FetchException

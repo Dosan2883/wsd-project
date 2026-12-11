@@ -18,6 +18,7 @@ export const ko = {
   adminChecked: '관리자 권한이 확인되었습니다.', accountChecked: '서버에서 현재 회원 정보를 확인했습니다.',
   accountCheckFailed: '계정 정보를 확인하지 못했습니다.', loggedOut: '로그아웃되었습니다.',
   usersAdminOnly: '회원 관리는 관리자만 이용할 수 있습니다.', reportsAdminOnly: '신고 관리는 관리자만 이용할 수 있습니다.',
+  ingestionAdminOnly: '수집 관리는 관리자만 이용할 수 있습니다.', appRenderError: '화면을 표시하는 중 문제가 발생했습니다.', appReload: '새로고침',
   suspensionBanner: '계정 정지 안내', suspensionTitle: '계정 이용이 정지되었습니다', suspensionReason: '정지 사유', suspensionDate: '정지 일시',
   suspensionUnknownReason: '자세한 정지 사유는 관리자에게 문의해 주세요.', suspensionUnknownDate: '과거 정지 일시가 등록되어 있지 않습니다.',
   introEyebrow: '다음 이야기', introTitleFirst: '좋아하는 게임의', introTitleSecond: '다음 이야기를', introTitleLast: '함께 만나세요.',
@@ -84,4 +85,5 @@ export const ko = {
   errIgdbDisabled: 'IGDB 연동이 비활성화되어 있습니다.', errIgdbRunning: '이미 게임 정보를 동기화하고 있습니다.',
   errItadDisabled: '가격 정보 연동이 비활성화되어 있습니다.', errItadRunning: '이미 가격 정보를 동기화하고 있습니다.',
   errPriceCountry: '지원하지 않는 구매 지역입니다.',
+  errSyncRunning: '통합 동기화 또는 예약 작업을 실행 중입니다.', errSyncUnavailable: '현재 통합 동기화를 시작할 수 없습니다.',
 }

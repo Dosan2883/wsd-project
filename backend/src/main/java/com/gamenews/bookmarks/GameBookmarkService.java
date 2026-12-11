@@ -12,10 +12,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -38,24 +42,30 @@ public class GameBookmarkService {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ItadPriceService prices;
     private final ObjectMapper json;
+    private final TransactionTemplate insertTransaction;
 
-    public GameBookmarkService(GameRepository games, JdbcTemplate jdbc, ItadPriceService prices, ObjectMapper json) {
+    public GameBookmarkService(GameRepository games, JdbcTemplate jdbc, ItadPriceService prices, ObjectMapper json,
+                               PlatformTransactionManager transactionManager) {
         this.games = games;
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.prices = prices;
         this.json = json;
+        this.insertTransaction = new TransactionTemplate(transactionManager);
+        this.insertTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional
     public State change(long gameId, long userId, boolean add) {
-        // 존재하는 게임 행을 잠가 동일 게임의 동시 추가·해제를 직렬화한다.
-        // 조회 후 삽입하는 경로에서도 UNIQUE 충돌로 트랜잭션이 실패하지 않는다.
-        games.findForUpdate(gameId).orElseThrow(GameBookmarkService::gameNotFound);
+        games.findById(gameId).orElseThrow(GameBookmarkService::gameNotFound);
         if (add) {
-            if (!isBookmarked(gameId, userId)) {
-                jdbc.update("INSERT INTO game_bookmarks (user_id, game_id, created_at) VALUES (?, ?, ?)",
-                    userId, gameId, Timestamp.from(Instant.now()));
+            try {
+                insertTransaction.executeWithoutResult(status -> jdbc.update(
+                    "INSERT INTO game_bookmarks (user_id, game_id, created_at) VALUES (?, ?, ?)",
+                    userId, gameId, Timestamp.from(Instant.now())));
+            } catch (DuplicateKeyException ignored) {
+                // 이미 저장된 즐겨찾기는 성공으로 처리한다. 별도 트랜잭션으로 두어 PostgreSQL의
+                // unique violation이 요청 전체 트랜잭션을 rollback-only로 만들지 않게 한다.
             }
         } else {
             jdbc.update("DELETE FROM game_bookmarks WHERE user_id = ? AND game_id = ?", userId, gameId);

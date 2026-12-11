@@ -25,7 +25,7 @@ export default function ModerationHistory(props: Access) {
         <p className="report-text">{entry.reason}</p>
         {entry.beforeState.reportStatus && entry.afterState.reportStatus && <p>{t(statusLabels[entry.beforeState.reportStatus])} → {t(statusLabels[entry.afterState.reportStatus])}</p>}
         <p><ActionStateText entry={entry} /></p>
-        {entry.action === 'RECLASSIFY_ARTICLE' && <p>{entry.beforeState.article?.gameName ?? t('adminUnclassified')} → {entry.afterState.article?.gameName}</p>}
+        {entry.action === 'RECLASSIFY_ARTICLE' && <p>{entry.beforeState.article?.gameName ?? t('adminUnclassified')} → {entry.afterState.article?.gameName ?? t('adminUnclassified')}</p>}
         {!data.items.some(later => later.id > entry.id && later.targetType === entry.targetType && later.targetId === entry.targetId) && <RestoreAction
           entry={entry} {...props} onComplete={() => { setRestored(true); reload() }} onRefresh={reload} />}
       </li>)}</ul> : <p className="news-state">{t('adminHistoryEmpty')}</p>}

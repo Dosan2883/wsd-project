@@ -25,7 +25,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Query("select g from Game g where g.id = :id")
     Optional<Game> findForUpdate(@Param("id") long id);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
     @Query("""
         update Game g set g.archiveCursorEpoch = :cursor, g.archiveCheckedAt = :checkedAt, g.archiveExhausted = false
@@ -33,7 +33,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
         """)
     void advanceArchiveCursor(@Param("id") long id, @Param("cursor") long cursor, @Param("checkedAt") Instant checkedAt);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
     @Query("""
         update Game g set g.archiveExhausted = true, g.archiveCheckedAt = :checkedAt
@@ -43,7 +43,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
 
     @Query(value = """
         SELECT g.* FROM games g
-        WHERE LOWER(g.name) LIKE :pattern ESCAPE '!'
+        WHERE (LOWER(g.name) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(g.english_name, '')) LIKE :pattern ESCAPE '!')
           AND (:genrePattern = '' OR LOWER(g.genres) LIKE :genrePattern ESCAPE '!')
           AND (:onSale = FALSE OR (:pricesEnabled = TRUE AND EXISTS (
               SELECT 1 FROM game_price_snapshots p WHERE p.game_id = g.id
@@ -56,7 +56,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
                  g.id ASC
         """, countQuery = """
         SELECT COUNT(*) FROM games g
-        WHERE LOWER(g.name) LIKE :pattern ESCAPE '!'
+        WHERE (LOWER(g.name) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(g.english_name, '')) LIKE :pattern ESCAPE '!')
           AND (:genrePattern = '' OR LOWER(g.genres) LIKE :genrePattern ESCAPE '!')
           AND (:onSale = FALSE OR (:pricesEnabled = TRUE AND EXISTS (
               SELECT 1 FROM game_price_snapshots p WHERE p.game_id = g.id

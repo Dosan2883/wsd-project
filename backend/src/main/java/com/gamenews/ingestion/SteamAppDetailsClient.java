@@ -29,12 +29,7 @@ import org.springframework.stereotype.Component;
 public class SteamAppDetailsClient {
     public record Details(String summary, LocalDate releaseDate, List<String> genres, List<String> platforms,
                           String headerImageUrl, String officialUrl, List<String> developers, List<String> publishers,
-                          String englishName) {
-        public Details(String summary, LocalDate releaseDate, List<String> genres, List<String> platforms,
-                       String headerImageUrl, String officialUrl, List<String> developers, List<String> publishers) {
-            this(summary, releaseDate, genres, platforms, headerImageUrl, officialUrl, developers, publishers, null);
-        }
-    }
+                          String englishName) {}
 
     private static final URI ENDPOINT = URI.create("https://store.steampowered.com/api/appdetails");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -68,6 +63,14 @@ public class SteamAppDetailsClient {
     }
 
     public Optional<Details> fetch(long appId) {
+        return fetch(appId, true);
+    }
+
+    public Optional<Details> fetchLocalizedDetails(long appId) {
+        return fetch(appId, false);
+    }
+
+    private Optional<Details> fetch(long appId, boolean includeEnglishName) {
         if (appId <= 0 || appId > 4294967295L) {
             throw new IllegalArgumentException("Steam 게임 번호가 올바르지 않습니다.");
         }
@@ -92,7 +95,7 @@ public class SteamAppDetailsClient {
                 || returnedId.longValue() != appId)) {
                 throw new ExternalHttpSupport.FetchException("Steam 게임 상세 응답의 게임 번호가 올바르지 않습니다.");
             }
-        String englishName = englishName(appId);
+        String englishName = includeEnglishName ? englishName(appId) : null;
         return Optional.of(new Details(summary(data.path("short_description")), releaseDate(data.path("release_date").path("date")),
                 names(data.path("genres"), item -> item.path("description"), 150), platforms(data.path("platforms")),
                 SteamContent.safeImage(safeHttps(data.path("header_image"))), safeHttps(data.path("website")),
@@ -132,11 +135,12 @@ public class SteamAppDetailsClient {
                 }
             }
             lastStartNanos = System.nanoTime();
-            return requests::release;
         } catch (InterruptedException error) {
-            requests.release();
             throw error;
+        } finally {
+            requests.release();
         }
+        return () -> {};
     }
 
     private static String summary(JsonNode value) {

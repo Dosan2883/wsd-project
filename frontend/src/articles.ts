@@ -4,7 +4,7 @@ import type { Locale } from './i18n/types'
 export type Game = { id: number; name: string; englishName?: string | null; steamAppId: number }
 export type ArticleSummary = {
   id: number; title: string; excerpt: string; game: Game | null
-  source: { code: string; name: string }; publishedAt: string; demo: boolean; thumbnailUrl?: string | null
+  source: { code: string; name: string }; publishedAt: string; thumbnailUrl?: string | null
 }
 export type ArticleDetail = Omit<ArticleSummary, 'excerpt'> & {
   body: string; originalUrl: string; createdAt: string

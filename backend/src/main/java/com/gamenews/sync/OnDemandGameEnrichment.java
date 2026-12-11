@@ -27,7 +27,7 @@ class OnDemandGameEnrichment {
     private final ItadProperties priceProperties;
     private final Set<Long> pending = ConcurrentHashMap.newKeySet();
 
-    OnDemandGameEnrichment(@Qualifier("syncTaskExecutor") Executor executor, SyncPipelineProperties properties,
+    OnDemandGameEnrichment(@Qualifier("onDemandTaskExecutor") Executor executor, SyncPipelineProperties properties,
                            GameMetadataEnrichmentService metadata, ItadPriceService prices, ItadProperties priceProperties) {
         this.executor = executor;
         this.properties = properties;

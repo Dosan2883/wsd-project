@@ -32,7 +32,8 @@ class GameDetailMetadataTest {
     @BeforeEach void 저장된게임을조회하도록준비한다() {
         when(games.findById(1L)).thenReturn(Optional.of(game));
         when(relations.findByGameIdOrderByIdAsc(1L)).thenReturn(List.of());
-        when(articles.list(0, 5, 1L, null, "")).thenReturn(new ArticleService.ArticlePage(List.of(), 0, 5, 0, 0));
+        when(articles.listRequest(0, 5, 1L, null, "", null, false)).thenReturn(
+            new ArticleService.Listing(new ArticleService.ArticlePage(List.of(), 0, 5, 0, 0, false, false, null), null));
     }
 
     @Test void Steam폴백은안전한커버와회사및갱신일시를반환한다() {
@@ -51,7 +52,7 @@ class GameDetailMetadataTest {
     }
 
     @Test void IGDB에저장된정보를보존하고누락된회사역할에만Steam정보를사용한다() {
-        game.syncIgdb(2963L, "IGDB 소개", LocalDate.of(2013, 7, 9), "co_test", "[\"전략\"]", "[\"PC\"]",
+        game.syncIgdb(2963L, null, "IGDB 소개", LocalDate.of(2013, 7, 9), "co_test", "[\"전략\"]", "[\"PC\"]",
             "https://example.com/igdb", IGDB_SYNCED_AT);
         var developer = new Company(100L);
         developer.update("IGDB 개발사", null, "https://example.com/company", IGDB_SYNCED_AT);
@@ -69,7 +70,7 @@ class GameDetailMetadataTest {
     }
 
     private void saveSteam(String cover) {
-        game.syncSteamMetadata("Steam 소개", null, "[\"액션\"]", "[\"Windows\"]", cover, "https://example.com/steam",
+        game.syncSteamMetadata("Steam 소개", null, "[\"액션\"]", "[\"Windows\"]", null, cover, "https://example.com/steam",
             "[\"Steam 개발사\"]", "[\"Steam 배급사\"]", STEAM_SYNCED_AT);
     }
 }

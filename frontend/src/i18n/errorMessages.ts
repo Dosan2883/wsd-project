@@ -2,6 +2,7 @@ import { ApiError } from '../api'
 import type { Locale, MessageKey, Translate } from './types'
 
 const errors: ReadonlyMap<string, MessageKey> = new Map([
+  ['REQUEST_FAILED', 'requestFailed'], ['INVALID_ARTICLE', 'errArticle'],
   ['NETWORK_ERROR', 'errNetwork'], ['INVALID_RESPONSE', 'errResponse'],
   ['UNAUTHENTICATED', 'errUnauthenticated'], ['FORBIDDEN', 'errForbidden'],
   ['ACCOUNT_SUSPENDED', 'errSuspended'], ['INVALID_CREDENTIALS', 'errCredentials'],
@@ -16,6 +17,7 @@ const errors: ReadonlyMap<string, MessageKey> = new Map([
   ['INGESTION_RUNNING', 'errIngestionRunning'], ['INGESTION_DISABLED', 'errIngestionDisabled'], ['SOURCE_DISABLED', 'errSourceDisabled'],
   ['STEAM_STORE_UNAVAILABLE', 'errSteamStore'], ['IGDB_DISABLED', 'errIgdbDisabled'], ['IGDB_SYNC_RUNNING', 'errIgdbRunning'],
   ['ITAD_DISABLED', 'errItadDisabled'], ['ITAD_SYNC_RUNNING', 'errItadRunning'], ['UNSUPPORTED_PRICE_COUNTRY', 'errPriceCountry'],
+  ['SYNC_RUNNING', 'errSyncRunning'], ['SYNC_UNAVAILABLE', 'errSyncUnavailable'],
   ['ARCHIVE_RATE_LIMITED', 'archiveRateLimited'], ['ARCHIVE_UNAVAILABLE', 'archiveUnavailable'],
 ])
 

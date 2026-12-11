@@ -79,7 +79,7 @@ class SteamNewsClientTest {
         server.createContext("/news", exchange -> { calls.incrementAndGet(); exchange.getResponseHeaders().set("Retry-After", "120"); respond(exchange, 429, "요청 제한"); }); server.start();
         var client = client();
         assertThatThrownBy(() -> client.fetch(570)).hasMessageContaining("429");
-        assertThatThrownBy(() -> client.fetch(730)).hasMessageContaining("요청 제한 안내");
+        assertThatThrownBy(() -> client.fetch(730)).hasMessageContaining("요청 제한으로");
         assertThat(calls).hasValue(1); assertThat(pauses).isEmpty();
     }
     @Test void 요청제한의짧은대기안내를반영한다() {

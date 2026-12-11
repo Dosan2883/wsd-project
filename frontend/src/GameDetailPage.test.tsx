@@ -9,7 +9,7 @@ import { trustedThumbnail } from './articles'
 import { rememberSession } from './session'
 
 const game = { id: 1, name: 'Dota 2', steamAppId: 570 }
-const news = { id: 7, title: '새로운 패치', excerpt: '업데이트 안내', game, source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-12-05T00:00:00Z', demo: false }
+const news = { id: 7, title: '새로운 패치', excerpt: '업데이트 안내', game, source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-12-05T00:00:00Z' }
 const detail: GameDetail = {
   ...game, igdbId: 2963, summary: '게임 소개\n<script>실행하지 않음</script>', releaseDate: '2013-07-09',
   coverUrl: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co123.jpg',

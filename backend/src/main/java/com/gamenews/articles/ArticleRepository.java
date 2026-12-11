@@ -52,7 +52,7 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     List<Article> findSteamContentCandidates(@Param("sourceId") long sourceId, @Param("afterId") long afterId,
                                              @Param("escapedClose") String escapedClose, Pageable pageable);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Transactional
     @Query("""
         update Article a set a.body = :body, a.excerpt = :excerpt, a.thumbnailUrl = :thumbnailUrl, a.version = a.version + 1

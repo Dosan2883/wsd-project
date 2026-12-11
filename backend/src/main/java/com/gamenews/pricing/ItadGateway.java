@@ -21,11 +21,11 @@ public interface ItadGateway {
 
     Map<Long, String> lookupSteamIds(List<Long> appIds);
 
-    Map<String, PriceResult> overview(List<String> itadIds, String country);
+    Map<String, PriceResult> prices(List<String> itadIds, String country);
 
     Map<Long, String> lookupSteamIds(List<Long> appIds, int timeoutMs);
 
-    Map<String, PriceResult> overview(List<String> itadIds, String country, int timeoutMs);
+    Map<String, PriceResult> prices(List<String> itadIds, String country, int timeoutMs);
 
     static String normalizeId(String value) {
         if (value == null || value.length() != 36) return null;

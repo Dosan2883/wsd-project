@@ -21,6 +21,7 @@ import type { MessageKey } from './i18n/types'
 
 type Page = 'login' | 'signup' | 'account' | 'articles' | 'games' | 'game-detail' | 'ingestions' | 'my-reports' | 'reports' | 'moderation-actions' | 'users' | 'my-page'
 type Notice = MessageKey | { failure: ApiError; fallback: MessageKey }
+const MAX_TIMER_DELAY_MS = 2147483647
 function initialPage(): Page {
   const path = window.location.hash.slice(2).split('?')[0]
   if (!path || path === 'articles' || path.startsWith('articles/')) return 'articles'
@@ -45,14 +46,18 @@ export default function App() {
   const [pending, setPending] = useState(false)
   const [adminVerified, setAdminVerified] = useState(false)
   const requestRef = useRef<AbortController | null>(null)
+  const preserveNextHashNotice = useRef(false)
 
   const navigate = useCallback((next: Exclude<Page, 'game-detail'>) => {
     requestRef.current?.abort()
     setPending(false)
     setPage(next)
+    const nextHash = `#/${next}`
+    preserveNextHashNotice.current = window.location.hash !== nextHash
     window.location.hash = `/${next}`
     setPassword('')
     setError(null)
+    setNotice(null)
     setPasswordTooLong(false)
     setAdminVerified(false)
   }, [])
@@ -79,7 +84,8 @@ export default function App() {
       try {
         const user = await api<User>('/me', { token: storedSession!.accessToken, signal: controller.signal })
         if (controller.signal.aborted) return
-        if (Date.parse(storedSession!.expiresAt) <= Date.now()) {
+        const expiresAt = Date.parse(storedSession!.expiresAt)
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
           clearSession('sessionExpired', true)
           return
         }
@@ -96,18 +102,30 @@ export default function App() {
 
   useHashChange(() => {
     const next = initialPage()
+    const preserveNotice = preserveNextHashNotice.current
+    preserveNextHashNotice.current = false
     requestRef.current?.abort()
     setPending(false)
     setPassword('')
     setError(null)
+    if (!preserveNotice) setNotice(null)
     setPasswordTooLong(false)
+    setAdminVerified(false)
     setPage(next)
   })
   useEffect(() => () => requestRef.current?.abort(), [])
 
   useEffect(() => {
     if (!session) return
-    const timeout = window.setTimeout(() => clearSession('sessionExpired', true), Math.max(0, Date.parse(session.expiresAt) - Date.now()))
+    let timeout = 0
+    const checkExpiry = () => {
+      const expiresAt = Date.parse(session.expiresAt)
+      if (!Number.isFinite(expiresAt)) { clearSession('sessionRestoreFailed', true); return }
+      const remaining = expiresAt - Date.now()
+      if (remaining <= 0) { clearSession('sessionExpired', true); return }
+      timeout = window.setTimeout(checkExpiry, Math.min(remaining, MAX_TIMER_DELAY_MS))
+    }
+    checkExpiry()
     return () => window.clearTimeout(timeout)
   }, [session, clearSession])
 
@@ -163,8 +181,8 @@ export default function App() {
   }
 
   const adminReports = page === 'reports' || page === 'moderation-actions'
-  const adminManagement = adminReports || page === 'users'
-  const needsLogin = (page === 'account' || page === 'ingestions' || page === 'my-reports' || page === 'my-page' || adminManagement) && !session
+  const adminManagement = adminReports || page === 'users' || page === 'ingestions'
+  const needsLogin = (page === 'account' || page === 'my-reports' || page === 'my-page' || adminManagement) && !session
   const form = page === 'login' || page === 'signup' || needsLogin
   const signup = page === 'signup'
   let reportsView = null
@@ -174,10 +192,12 @@ export default function App() {
     if (page === 'my-page') reportsView = <BookmarkList {...access} />
     if (adminManagement) {
       if (session.user.role !== 'ADMIN') {
-        reportsView = <main className="news-layout"><p className="news-state" role="alert">{t(page === 'users' ? 'usersAdminOnly' : 'reportsAdminOnly')}</p></main>
+        const message = page === 'ingestions' ? 'ingestionAdminOnly' : page === 'users' ? 'usersAdminOnly' : 'reportsAdminOnly'
+        reportsView = <main className="news-layout"><p className="news-state" role="alert">{t(message)}</p></main>
       } else {
-        reportsView = page === 'users' ? <UserManagement {...access} currentUserId={session.user.id} />
-          : page === 'reports' ? <ReportInbox {...access} /> : <ModerationHistory {...access} />
+        reportsView = page === 'ingestions' ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} />
+          : page === 'users' ? <UserManagement {...access} currentUserId={session.user.id} />
+            : page === 'reports' ? <ReportInbox {...access} /> : <ModerationHistory {...access} />
       }
     }
   }
@@ -192,7 +212,7 @@ export default function App() {
         <div><dt>{t('suspensionDate')}</dt><dd>{suspensionDate || t('suspensionUnknownDate')}</dd></div></dl>
     </section>}
     {!restoring && (page === 'articles' || page === 'games' || page === 'game-detail') && noticeText && <p className="notice" role="status">{noticeText}</p>}
-    {restoring ? <main className="news-layout"><p className="news-state" role="status">{t('sessionRestoring')}</p></main> : reportsView ?? (page === 'ingestions' && session ? <IngestionPanel token={session.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'game-detail' ? <GameDetailPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'games' ? <GameCatalogPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
+    {restoring ? <main className="news-layout"><p className="news-state" role="status">{t('sessionRestoring')}</p></main> : reportsView ?? (page === 'game-detail' ? <GameDetailPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'games' ? <GameCatalogPage token={session?.accessToken} onAuthFailure={handleAuthFailure} /> : page === 'articles' ? <ArticleBrowser token={session?.accessToken} onSessionExpired={handleAuthFailure} /> : <main className="layout">
       <aside className="intro">
         <span className="eyebrow">{t('introEyebrow')}</span>
         <h1>{t('introTitleFirst')}{' '}<br />{t('introTitleSecond')}{' '}<br /><span>{t('introTitleLast')}</span></h1>

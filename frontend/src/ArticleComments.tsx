@@ -46,7 +46,10 @@ export default function ArticleComments({ articleId, token, onAuthFailure }: {
     return () => controller.abort()
   }, [path, page, revision, token, onAuthFailure])
 
-  useEffect(() => () => mutation.current?.abort(), [])
+  useEffect(() => () => {
+    mutation.current?.abort()
+    mutation.current = null
+  }, [articleId, token])
 
   async function save(method: 'POST' | 'PATCH' | 'DELETE', endpoint: string, body?: Record<string, unknown>) {
     if (!token || mutation.current) return

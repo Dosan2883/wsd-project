@@ -6,6 +6,7 @@ import com.gamenews.auth.*;
 import com.gamenews.igdb.GameMetadataEnrichmentService;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -19,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -84,7 +86,7 @@ class IngestionIntegrationTest {
         var second = service.collect(IngestionRun.Trigger.SCHEDULED);
         assertThat(second.savedCount()).isZero(); assertThat(second.duplicateCount()).isEqualTo(25);
         assertThat(articles.count()).isEqualTo(25); assertThat(runs.count()).isEqualTo(2);
-        assertThat(articles.findAll()).allMatch(article -> article.getStatus() == Article.Status.PUBLISHED && !article.isDemo());
+        assertThat(articles.findAll()).allMatch(article -> article.getStatus() == Article.Status.PUBLISHED);
         assertThat(articles.findAll()).anyMatch(article -> article.getThumbnailUrl() != null);
     }
 
@@ -134,9 +136,9 @@ class IngestionIntegrationTest {
         var publishedAt = Instant.ofEpochSecond(1_795_000_000L);
 
         var steamId = articleStore.store(new ArticleStore.Draft(steam.getId(), originalGame.getId(), gid,
-            "기존 Steam 공지", legacyBody, url, publishedAt, false)).id();
+            "기존 Steam 공지", legacyBody, url, publishedAt, legacyBody, null, null, Article.BodyFormat.PLAIN)).id();
         var otherId = articleStore.store(new ArticleStore.Draft(otherSource.getId(), originalGame.getId(), gid,
-            "다른 출처의 공지", legacyBody, url, publishedAt, false)).id();
+            "다른 출처의 공지", legacyBody, url, publishedAt, legacyBody, null, null, Article.BodyFormat.PLAIN)).id();
         var hidden = articles.findById(steamId).orElseThrow();
         hidden.setStatus(Article.Status.HIDDEN);
         hidden.setGame(correctedGame);
@@ -177,10 +179,14 @@ class IngestionIntegrationTest {
         doReturn(items).when(client).fetch(appId);
 
         mvc.perform(get("/api/articles").param("steamAppId", "105600").param("gameName", "Terraria"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].excerpt").value("새 소식"))
-            .andExpect(jsonPath("$.items[0].game.name").value("Terraria"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+            assertThat(articles.count()).isEqualTo(1));
         var registered = games.findBySteamAppId(appId).orElseThrow();
-        mvc.perform(get("/api/games")).andExpect(jsonPath("$[?(@.steamAppId == 105600)].name").value("Terraria"));
+        mvc.perform(get("/api/articles").param("gameId", registered.getId().toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].excerpt").value("새 소식"))
+            .andExpect(jsonPath("$.items[0].game.name").value("Steam 게임 105600"));
+        mvc.perform(get("/api/games")).andExpect(jsonPath("$[?(@.steamAppId == 105600)].name").value("Steam 게임 105600"));
         mvc.perform(get("/api/articles").param("gameId", registered.getId().toString()).param("q", "업데이트"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         verify(client, times(1)).fetchOnDemand(appId);
@@ -205,14 +211,15 @@ class IngestionIntegrationTest {
         long outage = 413150;
         var savedGame = catalog.game(outage, "Stardew Valley");
         articleStore.store(new ArticleStore.Draft(catalog.source().getId(), savedGame.getId(), "existing",
-            "이미 저장된 공지", "이미 저장된 본문", "https://store.steampowered.com/news/app/413150", Instant.now(), false));
+            "이미 저장된 공지", "이미 저장된 본문", "https://store.steampowered.com/news/app/413150", Instant.now(),
+            "이미 저장된 본문", null, null, Article.BodyFormat.PLAIN));
         doThrow(new SteamNewsClient.FetchException("Steam HTTP 503")).when(client).fetchOnDemand(outage);
         mvc.perform(get("/api/articles").param("gameId", savedGame.getId().toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].title").value("이미 저장된 공지"));
         verify(client).fetchOnDemand(outage);
     }
 
-    @Test void 같은게임동시조회는한번수집하고두요청에저장된뉴스를반환한다() throws Exception {
+    @Test void 같은게임동시조회는즉시응답하고한번만비동기로수집한다() throws Exception {
         long appId = 440;
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -223,7 +230,7 @@ class IngestionIntegrationTest {
         }).when(client).fetchOnDemand(appId);
         Callable<Void> load = () -> {
             mvc.perform(get("/api/articles").param("steamAppId", Long.toString(appId)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
             return null;
         };
         try (var executor = Executors.newFixedThreadPool(2)) {
@@ -231,15 +238,99 @@ class IngestionIntegrationTest {
             try {
                 assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
                 var second = executor.submit(load);
-                assertThatThrownBy(() -> second.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                release.countDown();
                 second.get(5, TimeUnit.SECONDS);
+                release.countDown();
             } finally { release.countDown(); }
             first.get(5, TimeUnit.SECONDS);
         }
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(articles.count()).isEqualTo(1));
         verify(client).fetchOnDemand(appId);
-        assertThat(articles.count()).isEqualTo(1);
+        mvc.perform(get("/api/articles").param("steamAppId", Long.toString(appId)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
     }
+
+    @Test void 과거뉴스는커서를전진시키고숨김기사의상태와분류를보존하며요청을제한한다() throws Exception {
+        long appId = 990001;
+        var source = catalog.prepare();
+        var game = catalog.game(appId, "보관 게임");
+        var correctedGame = catalog.game(appId + 1, "수정된 분류");
+        long duplicateEpoch = 1_795_000_000L;
+        var existing = articleStore.store(new ArticleStore.Draft(source.getId(), game.getId(), "20261119001",
+            "기존 공지", "기존 본문", "https://example.com/archive-duplicate", Instant.ofEpochSecond(duplicateEpoch),
+            "기존 발췌", null, null, Article.BodyFormat.PLAIN));
+        var hidden = articles.findById(existing.id()).orElseThrow();
+        hidden.setStatus(Article.Status.HIDDEN);
+        hidden.setGame(correctedGame);
+        articles.saveAndFlush(hidden);
+
+        long requestedCursor = duplicateEpoch + 1000;
+        games.advanceArchiveCursor(game.getId(), requestedCursor, Instant.now());
+        doReturn(List.of(announcement(appId, "20261119001", duplicateEpoch),
+            announcement(appId, "20261119002", duplicateEpoch - 100)))
+            .when(client).fetchArchive(appId, 20, requestedCursor);
+
+        String member = token(UserAccount.Role.USER);
+        mvc.perform(post("/api/games/" + game.getId() + "/news/archive").header("Authorization", "Bearer " + member))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fetchedCount").value(2))
+            .andExpect(jsonPath("$.savedCount").value(1)).andExpect(jsonPath("$.duplicateCount").value(1))
+            .andExpect(jsonPath("$.exhausted").value(false));
+        var updated = games.findById(game.getId()).orElseThrow();
+        assertThat(updated.getArchiveCursorEpoch()).isEqualTo(duplicateEpoch - 101);
+        assertThat(articles.findById(existing.id()).orElseThrow().getStatus()).isEqualTo(Article.Status.HIDDEN);
+        assertThat(articles.findById(existing.id()).orElseThrow().getGame().getId()).isEqualTo(correctedGame.getId());
+
+        mvc.perform(post("/api/games/" + game.getId() + "/news/archive").header("Authorization", "Bearer " + member))
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("ARCHIVE_RATE_LIMITED"));
+        verify(client, times(1)).fetchArchive(appId, 20, requestedCursor);
+    }
+
+    @Test void 아카이브는활성회원만사용하고빈페이지에서소진상태를기록한다() throws Exception {
+        long appId = 990101;
+        var game = catalog.game(appId, "과거 공지가 없는 게임");
+        String path = "/api/games/" + game.getId() + "/news/archive";
+        mvc.perform(post(path)).andExpect(status().isUnauthorized());
+
+        String suspended = token(UserAccount.Role.USER);
+        var account = users.findByEmail("operator@example.com").orElseThrow();
+        account.suspend("정지 사용자 권한 확인");
+        users.saveAndFlush(account);
+        mvc.perform(post(path).header("Authorization", "Bearer " + suspended)).andExpect(status().isForbidden());
+
+        String member = token(UserAccount.Role.USER);
+        doReturn(List.of()).when(client).fetchArchive(appId, 20, null);
+        mvc.perform(post(path).header("Authorization", "Bearer " + member))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.savedCount").value(0))
+            .andExpect(jsonPath("$.exhausted").value(true));
+        assertThat(games.findById(game.getId()).orElseThrow().isArchiveExhausted()).isTrue();
+        verify(client, times(1)).fetchArchive(appId, 20, null);
+    }
+
+    @Test void 같은게임의동시과거수집은하나의Steam요청으로합쳐진다() throws Exception {
+        long appId = 990201;
+        var game = catalog.game(appId, "동시 보관 게임");
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            started.countDown();
+            if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("아카이브 테스트 대기 시간 초과");
+            return List.of(announcement(appId, "20261119003", 1_795_000_000L));
+        }).when(client).fetchArchive(appId, 20, null);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> service.collectOlderForGame(game.getId(), 20));
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            var second = executor.submit(() -> service.collectOlderForGame(game.getId(), 20));
+            try {
+                assertThatThrownBy(() -> second.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            } finally {
+                release.countDown();
+            }
+            assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(first.get(5, TimeUnit.SECONDS));
+        }
+        verify(client, times(1)).fetchArchive(appId, 20, null);
+        assertThat(articles.countByGameIdAndStatus(game.getId(), Article.Status.PUBLISHED)).isEqualTo(1);
+    }
+
     @Test void 숨김과수정된게임분류를재수집이덮어쓰지않는다() throws Exception {
         service.collect(IngestionRun.Trigger.MANUAL);
         var source = sources.findByCode("steam").orElseThrow();
@@ -298,7 +389,7 @@ class IngestionIntegrationTest {
         assertThatThrownBy(() -> service.collect(IngestionRun.Trigger.MANUAL)).isInstanceOf(ApiException.class);
         properties.setEnabled(false);
         assertThatThrownBy(() -> service.collect(IngestionRun.Trigger.MANUAL)).isInstanceOf(ApiException.class);
-        service.collectForApp(105600, "Terraria");
+        service.collectForApp(105600);
         verifyNoInteractions(client); assertThat(runs.count()).isZero();
     }
     @Test void 관리자만수집과이력조회가가능하고요청마다현재상태를검사한다() throws Exception {

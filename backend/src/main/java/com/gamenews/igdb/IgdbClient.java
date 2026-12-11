@@ -1,6 +1,7 @@
 package com.gamenews.igdb;
 
 import com.fasterxml.jackson.databind.*;
+import com.gamenews.articles.TextExcerpt;
 import com.gamenews.ingestion.ExternalHttpSupport;
 import com.gamenews.common.SafeUrls;
 import java.net.URI;
@@ -188,7 +189,7 @@ public class IgdbClient implements IgdbGateway {
     private static String text(JsonNode value, int max) {
         if (!value.isTextual() || value.asText().isBlank()) return null;
         String text = value.asText().strip();
-        return text.length() <= max ? text : text.substring(0, max);
+        return TextExcerpt.limit(text, max);
     }
     private static String officialWebsite(JsonNode websites) {
         if (!websites.isArray()) return null;

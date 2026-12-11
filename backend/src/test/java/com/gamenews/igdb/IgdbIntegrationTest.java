@@ -87,7 +87,7 @@ class IgdbIntegrationTest {
         return new IgdbGateway.Metadata(2963, "게임 소개", LocalDate.of(2013, 7, 9), "co_test",
             List.of("전략", "액션"), List.of("PC"), "https://example.com/game",
             List.of(new IgdbGateway.CompanyData(100, "개발 및 배급 회사", "회사 소개", "https://example.com/company", true, true, false),
-                new IgdbGateway.CompanyData(101, "지원 회사", null, null, false, false, true)));
+                new IgdbGateway.CompanyData(101, "지원 회사", null, null, false, false, true)), "Portal");
     }
 
     private void syncSuccessfully() throws Exception {
@@ -109,10 +109,12 @@ class IgdbIntegrationTest {
     @Test void 동기화는회사역할을정규화하고최근공개뉴스다섯건만반환한다() throws Exception {
         for (int i = 0; i < 7; i++) {
             store.store(new ArticleStore.Draft(source.getId(), game.getId(), "news-" + i, "뉴스 " + i,
-                "공지 본문", "https://example.com/news/" + i, Instant.parse("2026-12-01T00:00:00Z").plusSeconds(i), false));
+                "공지 본문", "https://example.com/news/" + i, Instant.parse("2026-12-01T00:00:00Z").plusSeconds(i),
+                "공지 본문", null, null, Article.BodyFormat.PLAIN));
         }
         Long hiddenId = store.store(new ArticleStore.Draft(source.getId(), game.getId(), "hidden", "숨김 기사",
-            "숨긴 본문", "https://example.com/hidden", Instant.parse("2026-12-02T00:00:00Z"), false)).id();
+            "숨긴 본문", "https://example.com/hidden", Instant.parse("2026-12-02T00:00:00Z"), "숨긴 본문", null, null,
+            Article.BodyFormat.PLAIN)).id();
         var hidden = articles.findById(hiddenId).orElseThrow();
         hidden.setStatus(Article.Status.HIDDEN); articles.saveAndFlush(hidden);
         syncSuccessfully();
@@ -135,7 +137,7 @@ class IgdbIntegrationTest {
 
     @Test void 두게임이같은회사에연결되어도회사는한번만저장한다() throws Exception {
         games.saveAndFlush(new Game("다른 등록 게임", 730L));
-        var other = new IgdbGateway.Metadata(1372, "다른 게임 소개", null, null, List.of(), List.of(), null, metadata().companies());
+        var other = new IgdbGateway.Metadata(1372, "다른 게임 소개", null, null, List.of(), List.of(), null, metadata().companies(), null);
         when(gateway.fetch(anyList())).thenReturn(Map.of(570L, metadata(), 730L, other));
         mvc.perform(post("/api/admin/games/sync-igdb").header("Authorization", "Bearer " + admin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.synced").value(2));
@@ -174,10 +176,10 @@ class IgdbIntegrationTest {
 
     @Test void 등록게임중요청한대상을골라누락되거나오래된정보를갱신한다() {
         Instant now = Instant.now();
-        game.syncIgdb(2963, "최근 소개", null, null, "[]", "[]", null, now);
+        game.syncIgdb(2963, "Recently Updated", "최근 소개", null, null, "[]", "[]", null, now);
         games.saveAndFlush(game);
         var stale = new Game("오래된 게임 정보", 730L);
-        stale.syncIgdb(1372, "과거 소개", null, null, "[]", "[]", null, now.minus(8, ChronoUnit.DAYS));
+        stale.syncIgdb(1372, null, "과거 소개", null, null, "[]", "[]", null, now.minus(8, ChronoUnit.DAYS));
         games.saveAndFlush(stale);
         var failed = new Game("정보 수집 실패", 440L);
         failed.markIgdbFailed("이전 요청 실패");
@@ -221,7 +223,7 @@ class IgdbIntegrationTest {
 
     @Test void 선택메타데이터가없어도게임기본정보와빈목록을반환한다() throws Exception {
         when(gateway.fetch(anyList())).thenReturn(Map.of(570L,
-            new IgdbGateway.Metadata(2963, null, null, null, List.of(), List.of(), null, List.of())));
+            new IgdbGateway.Metadata(2963, null, null, null, List.of(), List.of(), null, List.of(), null)));
         mvc.perform(post(syncPath()).header("Authorization", "Bearer " + admin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.synced").value(1));
         mvc.perform(get(detailPath())).andExpect(status().isOk())
@@ -258,7 +260,7 @@ class IgdbIntegrationTest {
         jdbc.execute("ALTER TABLE companies ADD CONSTRAINT reject_igdb_company_for_test CHECK (name <> '저장거절')");
         try {
             var invalid = new IgdbGateway.Metadata(2963, "저장되어서는 안 되는 새 소개", null, null, List.of(), List.of(), null,
-                List.of(new IgdbGateway.CompanyData(100, "저장거절", null, null, true, false, false)));
+                List.of(new IgdbGateway.CompanyData(100, "저장거절", null, null, true, false, false)), null);
             when(gateway.fetch(anyList())).thenReturn(Map.of(570L, invalid));
             mvc.perform(post(syncPath()).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.failed").value(1));

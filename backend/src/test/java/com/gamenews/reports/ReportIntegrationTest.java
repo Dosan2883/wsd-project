@@ -74,7 +74,7 @@ class ReportIntegrationTest {
 
     private long createArticle(String key, String title) {
         return store.store(new ArticleStore.Draft(source.getId(), game.getId(), key, title, "신고 당시 발췌문",
-            "https://example.com/news/" + key, Instant.now(), false)).id();
+            "https://example.com/news/" + key, Instant.now(), "신고 당시 발췌문", null, null, Article.BodyFormat.PLAIN)).id();
     }
 
     private JsonNode body(MvcResult result) throws Exception { return json.readTree(result.getResponse().getContentAsByteArray()); }

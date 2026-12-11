@@ -119,7 +119,7 @@ describe('게임 즐겨찾기 화면', () => {
   it('관심 게임 뉴스 필터를 인증과 함께 전달하고 게임 변경·상세 복귀에서도 유지한다', async () => {
     window.history.replaceState(null, '', '/#/articles?page=2&q=패치&onlyBookmarkedGames=true')
     const article = { id: 8, title: '관심 게임 패치', excerpt: '패치 안내', game: { id: 3, name: game.name, steamAppId: 570 },
-      source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-12-09T00:00:00Z', demo: false }
+      source: { code: 'steam', name: 'Steam' }, publishedAt: '2026-12-09T00:00:00Z' }
     vi.mocked(fetch).mockImplementation(async input => {
       const path = String(input)
       if (path === '/api/games') return reply([{ id: 3, name: game.name, steamAppId: 570 }])

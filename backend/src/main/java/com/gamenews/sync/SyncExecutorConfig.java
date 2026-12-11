@@ -17,4 +17,14 @@ class SyncExecutorConfig {
         executor.setThreadNamePrefix("sync-pipeline-");
         return executor;
     }
+
+    @Bean(defaultCandidate = false)
+    ThreadPoolTaskExecutor onDemandTaskExecutor() {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(32);
+        executor.setThreadNamePrefix("on-demand-");
+        return executor;
+    }
 }

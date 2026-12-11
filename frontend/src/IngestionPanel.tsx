@@ -26,30 +26,34 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
   const [result, setResult] = useState<IngestionRun | null>(null)
   const readRequest = useRef<AbortController | null>(null)
   const writeRequest = useRef<AbortController | null>(null)
+  const hasActiveRunning = !!history?.items.some(run => {
+    const startedAt = Date.parse(run.startedAt)
+    return run.status === 'RUNNING' && Number.isFinite(startedAt) && Date.now() - startedAt < 600000
+  })
 
-  const load = useCallback(async (targetPage: number) => {
+  const load = useCallback(async (targetPage: number, background = false) => {
     readRequest.current?.abort()
     const controller = new AbortController(); readRequest.current = controller
-    setLoading(true); setError(null)
+    if (!background) { setLoading(true); setError(null) }
     try {
       const rows = await api<RunPage>(`/admin/ingestions?page=${targetPage}&size=10`, { token, signal: controller.signal })
       if (!controller.signal.aborted) setHistory(rows)
     } catch (caught) {
       if (controller.signal.aborted) return
       const failure = toApiError(caught, '')
-      setHistory(null)
+      if (!background) setHistory(null)
       if (isAuthFailure(failure)) onAuthFailure(failure)
-      else setError({ failure, fallback: 'ingestionHistoryError' })
-    } finally { if (!controller.signal.aborted) setLoading(false) }
+      else if (!background) setError({ failure, fallback: 'ingestionHistoryError' })
+    } finally { if (!controller.signal.aborted && !background) setLoading(false) }
   }, [token, onAuthFailure])
 
   useEffect(() => { void load(page); return () => readRequest.current?.abort() }, [page, load])
   useEffect(() => () => { readRequest.current?.abort(); writeRequest.current?.abort() }, [])
   useEffect(() => {
-    if (!collecting && !history?.items.some(run => run.status === 'RUNNING')) return
-    const timer = window.setInterval(() => { void load(page) }, 5000)
+    if (!collecting && !hasActiveRunning) return
+    const timer = window.setInterval(() => { void load(page, true) }, 5000)
     return () => window.clearInterval(timer)
-  }, [collecting, history, load, page])
+  }, [collecting, hasActiveRunning, load, page])
 
   async function collect() {
     if (collecting) return
@@ -58,7 +62,9 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     try {
       const completed = await api<IngestionRun>('/admin/ingestions', { method: 'POST', token, signal: controller.signal })
       if (controller.signal.aborted) return
-      setResult(completed); setPage(0); await load(0)
+      setResult(completed)
+      if (page === 0) await load(0)
+      else setPage(0)
     } catch (caught) {
       if (controller.signal.aborted) return
       const failure = toApiError(caught, '')
@@ -70,7 +76,7 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     } finally { if (!controller.signal.aborted) setCollecting(false) }
   }
 
-  const running = collecting || !!history?.items.some(run => run.status === 'RUNNING' && Date.now() - Date.parse(run.startedAt) < 600000)
+  const running = collecting || hasActiveRunning
   const intervalMinutes = Math.round((history?.intervalMs ?? 1800000) / 60000)
   return <main className="news-layout">
     <div className="news-heading"><div><span className="eyebrow">{t('ingestionEyebrow')}</span><h1>{t('ingestionTitle')}</h1><p>{t('ingestionIntro')}</p></div></div>

@@ -28,9 +28,7 @@ public class SteamContent {
         + "table|tr|td|th|code|p|hr|img|video|carousel|expand|callout|eventdate|noparse|dynamiclink|previewyoutube|youtube)"
         + TAG_ARGUMENTS + ")\\]");
 
-    public record Cleaned(String body, String bodyBbcode, String excerpt, String thumbnailUrl) {
-        public Cleaned(String body, String excerpt, String thumbnailUrl) { this(body, null, excerpt, thumbnailUrl); }
-    }
+    public record Cleaned(String body, String bodyBbcode, String excerpt, String thumbnailUrl) {}
     private record MediaText(String text, String firstImage) {}
 
     public Cleaned clean(String raw) {
@@ -125,7 +123,7 @@ public class SteamContent {
         }
         // 글자 경계와 DB 문자 길이를 모두 지키며 원문 링크로 이어 읽을 수 있게 한다.
         if (text.length() > 100000) text = text.substring(0, Character.isHighSurrogate(text.charAt(99999)) ? 99999 : 100000);
-        return new Cleaned(text, TextExcerpt.of(text), thumbnail);
+        return new Cleaned(text, null, TextExcerpt.of(text), thumbnail);
     }
 
     public String title(String raw) { return raw == null ? "" : Jsoup.parse(Parser.unescapeEntities(raw, false)).text().strip(); }

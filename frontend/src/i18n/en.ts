@@ -19,6 +19,7 @@ export const en = {
   adminChecked: 'Administrator access verified.', accountChecked: 'Your account information is up to date.',
   accountCheckFailed: 'Could not verify your account information.', loggedOut: 'You have been logged out.',
   usersAdminOnly: 'User management is available to administrators only.', reportsAdminOnly: 'Moderation is available to administrators only.',
+  ingestionAdminOnly: 'Data sync is available to administrators only.', appRenderError: 'Something went wrong while displaying this page.', appReload: 'Reload',
   suspensionBanner: 'Account suspension notice', suspensionTitle: 'Your account has been suspended', suspensionReason: 'Reason', suspensionDate: 'Suspended on',
   suspensionUnknownReason: 'Contact an administrator for details.', suspensionUnknownDate: 'No suspension date is on record.',
   introEyebrow: 'Your next chapter', introTitleFirst: 'See what’s next', introTitleSecond: 'for the games', introTitleLast: 'you love.',
@@ -85,4 +86,5 @@ export const en = {
   errIgdbDisabled: 'The IGDB integration is disabled.', errIgdbRunning: 'Game information is already syncing.',
   errItadDisabled: 'Pricing is disabled.', errItadRunning: 'Pricing is already syncing.',
   errPriceCountry: 'This purchase region is not supported.',
+  errSyncRunning: 'A sync or scheduled task is already running.', errSyncUnavailable: 'The sync could not be started right now.',
 } satisfies Record<keyof typeof ko, string>

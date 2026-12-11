@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 고도화 계획의 AI 검증 금지 원칙에 따라 개발자가 직접 실행하는 이관 테스트다. */
 class GameBookmarkMigrationTest {
     @Test void 뉴스즐겨찾기를게임별로합치고미분류를제외하며좋아요와원문을보존한다() throws Exception {
         String url = "jdbc:h2:mem:bookmarks-v14-" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
@@ -22,14 +21,13 @@ class GameBookmarkMigrationTest {
                        (2, 'second@example.com', '테스트 해시', 'USER', 'ACTIVE', CURRENT_TIMESTAMP)
                 """);
             sql.executeUpdate("INSERT INTO games (id, name, steam_app_id) VALUES (1, '같은 게임', 570), (2, '다른 게임', 730)");
-            sql.executeUpdate("INSERT INTO sources (id, code, name) VALUES (1, 'migration-test', '이관 출처')");
             sql.executeUpdate("""
                 INSERT INTO articles (id, source_id, game_id, external_key, title, body, excerpt, original_url,
                                       published_at, created_at, status)
-                VALUES (1, 1, 1, 'one', '공개 기사', '원문 보존', '발췌', 'https://example.com/one', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED'),
-                       (2, 1, 1, 'two', '숨김 기사', '숨긴 원문 보존', '발췌', 'https://example.com/two', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'HIDDEN'),
-                       (3, 1, NULL, 'none', '미분류', '미분류 원문', '발췌', 'https://example.com/none', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED'),
-                       (4, 1, 2, 'other', '다른 게임 기사', '다른 원문', '발췌', 'https://example.com/other', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED')
+                VALUES (1, (SELECT id FROM sources WHERE code = 'rss-pcgamer'), 1, 'one', '공개 기사', '원문 보존', '발췌', 'https://example.com/one', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED'),
+                       (2, (SELECT id FROM sources WHERE code = 'rss-pcgamer'), 1, 'two', '숨김 기사', '숨긴 원문 보존', '발췌', 'https://example.com/two', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'HIDDEN'),
+                       (3, (SELECT id FROM sources WHERE code = 'rss-pcgamer'), NULL, 'none', '미분류', '미분류 원문', '발췌', 'https://example.com/none', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED'),
+                       (4, (SELECT id FROM sources WHERE code = 'rss-pcgamer'), 2, 'other', '다른 게임 기사', '다른 원문', '발췌', 'https://example.com/other', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'PUBLISHED')
                 """);
             sql.executeUpdate("""
                 INSERT INTO bookmarks (user_id, article_id, created_at)

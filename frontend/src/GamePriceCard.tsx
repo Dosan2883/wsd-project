@@ -1,9 +1,7 @@
-import { useEffect, useId, useState } from 'react'
-import { api, ApiError, toApiError } from './api'
+import { useId } from 'react'
 import { safeHttpsLink } from './articles'
 import { useLocale } from './i18n/LocaleContext'
 import type { Translate } from './i18n/types'
-import { useRegion } from './RegionContext'
 
 type StoreOffer = {
   shopId: number
@@ -82,7 +80,14 @@ export function GamePriceSummary({ price }: { price: GamePrice }) {
 function StoreOffers({ offers }: { offers: StoreOffer[] }) {
   const { t, formatCurrency, formatDateTime, formatNumber } = useLocale()
   const heading = useId()
-  const sameCurrency = offers.every(offer => offer.currency === offers[0].currency)
+  const validOffers: { offer: StoreOffer; prices: NonNullable<ReturnType<typeof formatPrices>>; deal: string }[] = []
+  for (const offer of offers) {
+    const prices = formatPrices(offer, formatCurrency)
+    const deal = safeHttpsLink(offer.dealUrl)
+    if (prices && deal) validOffers.push({ offer, prices, deal })
+  }
+  if (validOffers.length === 0) return null
+  const sameCurrency = validOffers.every(item => item.offer.currency === validOffers[0].offer.currency)
 
   return <section className="game-store-prices" aria-labelledby={heading}>
     <h3 id={heading}>{t('offerHeading')}</h3>
@@ -94,10 +99,7 @@ function StoreOffers({ offers }: { offers: StoreOffer[] }) {
           <th scope="col">{t('priceRegular')}</th><th scope="col">{t('offerDiscount')}</th>
           <th scope="col">{t('offerPurchase')}</th>
         </tr></thead>
-        <tbody>{offers.map((offer, index) => {
-          const prices = formatPrices(offer, formatCurrency)
-          if (!prices) return null
-          const deal = safeHttpsLink(offer.dealUrl)
+        <tbody>{validOffers.map(({ offer, prices, deal }, index) => {
           const endsAt = formatDateTime(offer.expiryAt, true)
           return <tr key={offer.shopId}>
             <th scope="row">
@@ -111,8 +113,8 @@ function StoreOffers({ offers }: { offers: StoreOffer[] }) {
             <td>{prices.regular}</td>
             <td>{formatNumber(offer.discountPercent)}%</td>
             <td>
-              {deal && <a className="text-button" href={offer.dealUrl} target="_blank" rel="noopener noreferrer"
-                aria-label={t('offerVisitShop', { shop: offer.shopName })}>{t('priceShopLink')}</a>}
+              <a className="text-button" href={deal} target="_blank" rel="noopener noreferrer"
+                aria-label={t('offerVisitShop', { shop: offer.shopName })}>{t('priceShopLink')}</a>
               {offer.voucher && <p className="field-help">{t('offerVoucher')} <code>{offer.voucher}</code></p>}
               {endsAt && <p className="field-help">{t('offerEnds')} <time dateTime={offer.expiryAt ?? undefined}>{endsAt}</time></p>}
             </td>
@@ -123,37 +125,19 @@ function StoreOffers({ offers }: { offers: StoreOffer[] }) {
   </section>
 }
 
-export default function GamePriceCard({ gameId, data }: { gameId: number; data?: GamePrice }) {
-  const { t, formatCurrency, formatDateTime, formatNumber, showError } = useLocale()
-  const { country, countries, ready } = useRegion()
+export default function GamePriceCard({ data }: { data: GamePrice }) {
+  const { t, formatCurrency, formatDateTime, formatNumber } = useLocale()
   const titleId = useId()
-  const [fetchedPrice, setFetchedPrice] = useState<GamePrice | undefined>()
-  const [error, setError] = useState<ApiError | null>(null)
-  const query = country && countries.length ? `?${new URLSearchParams({ country })}` : ''
-
-  useEffect(() => {
-    if (data !== undefined || !ready) return
-    const controller = new AbortController()
-    setFetchedPrice(undefined)
-    setError(null)
-    void api<GamePrice>(`/games/${gameId}/prices${query}`, { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setFetchedPrice(result)
-    }, caught => {
-      if (!controller.signal.aborted) setError(toApiError(caught, ''))
-    })
-    return () => controller.abort()
-  }, [gameId, data, query, ready])
-
-  const price = data ?? fetchedPrice
-  const amounts = price?.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
-  const dealUrl = safeHttpsLink(price?.dealUrl) ? price?.dealUrl : null
+  const price = data
+  const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
+  const dealUrl = safeHttpsLink(price?.dealUrl)
   const updatedAt = formatDateTime(price?.fetchedAt, true)
 
   return <section className="game-price-card" aria-labelledby={titleId}>
     <div className="list-summary"><h2 id={titleId}>{t('priceTitle')}</h2>
-      {price?.enabled && <a className="text-button" href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer">{t('priceSource')}</a>}
+      {price.enabled && <a className="text-button" href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer">{t('priceSource')}</a>}
     </div>
-    {price && amounts ? <>
+    {amounts ? <>
       <div className="game-price-main">
         {amounts.free ? <strong className="game-price-amount">{t('priceFree')}</strong> : <>
           <span className="game-price-label">{t('priceCurrent')}</span><strong className="game-price-amount">{amounts.current}</strong>
@@ -173,6 +157,6 @@ export default function GamePriceCard({ gameId, data }: { gameId: number; data?:
       </dl>
       {price.stale && <p className="notice">{t('priceStaleNotice')}</p>}
       {price.offers && price.offers.length > 0 && <StoreOffers offers={price.offers} />}
-    </> : <p className="game-price-message" aria-live="polite">{error && !data ? showError(error, 'priceError') : priceMessage(price, t)}</p>}
+    </> : <p className="game-price-message" aria-live="polite">{priceMessage(price, t)}</p>}
   </section>
 }

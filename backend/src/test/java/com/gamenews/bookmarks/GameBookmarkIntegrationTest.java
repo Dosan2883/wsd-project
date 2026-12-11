@@ -68,7 +68,7 @@ class GameBookmarkIntegrationTest {
         }
         source = sources.saveAndFlush(new Source("game-bookmark-test", "즐겨찾기 테스트 출처"));
         game = new Game("관심 게임", 570L);
-        game.syncSteamMetadata("게임 소개", LocalDate.of(2020, 1, 2), "[\"액션\"]", "[\"Windows\"]", COVER,
+        game.syncSteamMetadata("게임 소개", LocalDate.of(2020, 1, 2), "[\"액션\"]", "[\"Windows\"]", null, COVER,
             "https://example.com/game", "[]", "[]", NEWS_TIME);
         game = games.saveAndFlush(game);
         other = games.saveAndFlush(new Game("다른 게임", 730L));
@@ -205,7 +205,7 @@ class GameBookmarkIntegrationTest {
 
     @Test void 카탈로그는공개뉴스수와게임번호로안정정렬하고이름과출시일정렬도지원한다() throws Exception {
         var newest = new Game("AAA 최근 게임", 100L);
-        newest.syncSteamMetadata("최근 소개", LocalDate.of(2024, 2, 3), "[]", "[]", null, null, "[]", "[]", NEWS_TIME);
+        newest.syncSteamMetadata("최근 소개", LocalDate.of(2024, 2, 3), "[]", "[]", null, null, null, "[]", "[]", NEWS_TIME);
         newest = games.saveAndFlush(newest);
         news("first-public", "첫 게임 공개 뉴스", game, false);
         news("first-hidden", "첫 게임 숨김 뉴스", game, true);
@@ -290,7 +290,7 @@ class GameBookmarkIntegrationTest {
 
     private Long news(String externalId, String title, Game target, boolean hidden) {
         Long id = store.store(new ArticleStore.Draft(source.getId(), target == null ? null : target.getId(), externalId,
-            title, "기사 본문", "https://example.com/" + externalId, NEWS_TIME, false)).id();
+            title, "기사 본문", "https://example.com/" + externalId, NEWS_TIME, "기사 본문", null, null, Article.BodyFormat.PLAIN)).id();
         if (hidden) {
             var article = articles.findById(id).orElseThrow();
             article.setStatus(Article.Status.HIDDEN);
@@ -306,6 +306,12 @@ class GameBookmarkIntegrationTest {
                 currency, discount_percent, shop_name, fetched_at, expires_at)
             VALUES (?, ?, 'AVAILABLE', ?, ?, ?, 50, '테스트 상점', ?, ?)
             """, target.getId(), country, price, regular, currency, Timestamp.from(now), Timestamp.from(now.plusSeconds(3600)));
+        jdbc.update("""
+            INSERT INTO game_store_prices (snapshot_id, shop_id, shop_name, current_price_amount, regular_price_amount,
+                currency, discount_percent, deal_url, sort_order)
+            SELECT id, 1, '테스트 상점', ?, ?, ?, 50, 'https://store.example/deal', 0
+            FROM game_price_snapshots WHERE game_id = ? AND country_code = ?
+            """, price, regular, currency, target.getId(), country);
     }
 
     private String login(String email) throws Exception {

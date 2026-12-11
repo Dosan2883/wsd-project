@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from './api'
 import type { MessageKey, Translate } from './i18n/types'
@@ -6,6 +6,7 @@ import type { MessageKey, Translate } from './i18n/types'
 type Country = { code: string; currency: string }
 type PriceCountries = { enabled: boolean; defaultCountry: string; countries: Country[] }
 type Region = {
+  enabled: boolean
   country: string | null
   countries: Country[]
   ready: boolean
@@ -15,8 +16,9 @@ type Region = {
 }
 
 const countryKey = 'gamelog.country'
+const NO_COUNTRIES: Country[] = []
 const RegionContext = createContext<Region>({
-  country: 'KR', countries: [], ready: true, loadFailed: false, selectCountry: () => {}, retry: () => {},
+  enabled: true, country: 'KR', countries: [], ready: true, loadFailed: false, selectCountry: () => {}, retry: () => {},
 })
 
 function readHashRoute(url: URL) {
@@ -38,7 +40,7 @@ function readSavedCountry() {
 }
 
 function validCountries(config: PriceCountries) {
-  return Array.isArray(config?.countries) && config.countries.every(country =>
+  return typeof config?.enabled === 'boolean' && Array.isArray(config?.countries) && config.countries.every(country =>
     /^[A-Z]{2}$/.test(country?.code) && /^[A-Z]{3}$/.test(country?.currency))
     && config.countries.some(country => country.code === config.defaultCountry)
 }
@@ -52,8 +54,10 @@ export function RegionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController()
+    setConfig(null)
     const timer = window.setTimeout(() => {
       controller.abort()
+      setConfig(null)
       setReady(true)
     }, 5000)
     api<PriceCountries>('/prices/countries', { signal: controller.signal }).then(result => {
@@ -77,8 +81,10 @@ export function RegionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const country = [urlCountry, savedCountry, config?.defaultCountry]
-    .find(code => code && config?.countries.some(option => option.code === code)) ?? null
+  const enabled = config?.enabled ?? false
+  const countries = enabled ? config?.countries ?? NO_COUNTRIES : NO_COUNTRIES
+  const country = enabled ? [urlCountry, savedCountry, config?.defaultCountry]
+    .find(code => code && countries.some(option => option.code === code)) ?? null : null
 
   useEffect(() => {
     if (!country) return
@@ -86,8 +92,8 @@ export function RegionProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem(countryKey, country) } catch { /* 현재 탭의 지역 선택은 메모리에 남는다. */ }
   }, [country])
 
-  function selectCountry(code: string) {
-    if (!config?.countries.some(option => option.code === code)) return
+  const selectCountry = useCallback((code: string) => {
+    if (!config?.enabled || !config.countries.some(option => option.code === code)) return
     const url = new URL(window.location.href)
     const route = readHashRoute(url)
     if (route.params.has('country')) {
@@ -98,12 +104,11 @@ export function RegionProvider({ children }: { children: ReactNode }) {
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url)
     setUrlCountry(readUrlCountry())
     setSavedCountry(code)
-  }
+  }, [config])
 
-  const value = {
-    country, countries: config?.countries ?? [], ready, loadFailed: ready && !config, selectCountry,
-    retry: () => { setReady(false); setRevision(current => current + 1) },
-  }
+  const retry = useCallback(() => { setReady(false); setRevision(current => current + 1) }, [])
+  const value = useMemo(() => ({ enabled, country, countries, ready, loadFailed: ready && !config, selectCountry, retry }),
+    [enabled, country, countries, ready, config, selectCountry, retry])
   return <RegionContext.Provider value={value}>{children}</RegionContext.Provider>
 }
 
