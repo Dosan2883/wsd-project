@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import { IconButton } from '../../shared/components/IconAction'
 
 export default function GameBookmarkButton({ gameId, bookmarked, token, onAuthFailure, onChange }: {
   gameId: number; bookmarked: boolean; token?: string; onAuthFailure: (failure: ApiError) => void
@@ -41,9 +42,10 @@ export default function GameBookmarkButton({ gameId, bookmarked, token, onAuthFa
   }
 
   return <div className="game-bookmark-action">
-    {token ? <button className="filter-button" type="button" aria-pressed={active} disabled={pending} onClick={() => void toggle()}>
-      {t(pending ? 'bookmarkSaving' : active ? 'bookmarkRemove' : 'bookmarkAdd')}
-    </button> : <a className="text-button" href="#/login">{t('bookmarkLogin')}</a>}
+    {token ? <IconButton className="filter-button bookmark-toggle" icon="star" filled={active} busy={pending}
+      aria-pressed={active} disabled={pending}
+      label={t(pending ? 'bookmarkSaving' : active ? 'bookmarkRemove' : 'bookmarkAdd')} onClick={() => void toggle()} />
+      : <a className="text-button" href="#/login">{t('bookmarkLogin')}</a>}
     {error && <p className="error" role="alert">{showError(error, 'bookmarkSaveError')}</p>}
   </div>
 }

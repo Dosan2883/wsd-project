@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import Icon from '../../shared/components/Icon'
+import { IconButton } from '../../shared/components/IconAction'
 
 type Reactions = { likeCount: number; liked: boolean }
 
@@ -58,17 +60,24 @@ export default function ArticleReactions({ articleId, token, onAuthFailure }: {
     {!state && !error && <p className="field-help" role="status">{t('articleLikesLoading')}</p>}
     {state && <div className="reaction-actions">
       {token ? <>
-        <button className="filter-button" type="button" aria-pressed={state.liked} disabled={pending} onClick={() => void toggle()}>
-          {t('articleLikes', { count: formatNumber(state.likeCount) })}
+        <button className="filter-button with-icon like-button" type="button" aria-pressed={state.liked}
+          title={t('articleLikes', { count: formatNumber(state.likeCount) })} disabled={pending} onClick={() => void toggle()}>
+          <Icon name="heart" filled={state.liked} />
+          <span className="sr-only">{t('articleLikes', { count: formatNumber(state.likeCount) })}</span>
+          <span aria-hidden="true">{formatNumber(state.likeCount)}</span>
         </button>
       </> : <>
-        <span className="reaction-count">{t('articleLikes', { count: formatNumber(state.likeCount) })}</span>
+        <span className="reaction-count with-icon" title={t('articleLikes', { count: formatNumber(state.likeCount) })}>
+          <Icon name="heart" />
+          <span className="sr-only">{t('articleLikes', { count: formatNumber(state.likeCount) })}</span>
+          <span aria-hidden="true">{formatNumber(state.likeCount)}</span>
+        </span>
         <a className="text-button" href="#/login">{t('articleLikesLogin')}</a>
       </>}
     </div>}
     {error && <div>
       <p className="error" role="alert">{showError(error.failure, error.action === 'load' ? 'articleReactionsLoadError' : 'articleReactionsSaveError')}</p>
-      <button className="text-button" type="button" disabled={pending} onClick={() => setRevision(value => value + 1)}>{t('articleReactionsReload')}</button>
+      <IconButton className="text-button" icon="refresh" label={t('articleReactionsReload')} disabled={pending} onClick={() => setRevision(value => value + 1)} />
     </div>}
   </section>
 }

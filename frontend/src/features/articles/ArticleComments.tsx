@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import { IconButton } from '../../shared/components/IconAction'
 import Pagination from '../../shared/components/Pagination'
 import ReportForm from '../reports/ReportForm'
 import type { ResultPage } from '../../shared/reports'
@@ -87,34 +88,39 @@ export default function ArticleComments({ articleId, token, onAuthFailure }: {
     {token ? <form className="report-form" onSubmit={create}>
       <label htmlFor={`${headingId}-draft`}>{t('commentContent')}</label>
       <textarea id={`${headingId}-draft`} maxLength={1000} rows={3} required value={draft} onChange={event => setDraft(event.target.value)} disabled={pending} />
-      <button className="filter-button" type="submit" disabled={pending || !draft.trim()}>{t('commentSubmit')}</button>
+      <IconButton icon="send" busy={pending} type="submit" label={t('commentSubmit')} disabled={pending || !draft.trim()} />
     </form> : <a className="text-button" href="#/login">{t('commentLogin')}</a>}
     {writeError && <p role="alert" className="error">{showError(writeError, 'commentWriteError')}</p>}
     {notice && <p role="status" className="notice">{t(savedComment[notice])}</p>}
-    {loadError ? <div><p role="alert" className="error">{showError(loadError, 'commentLoadError')}</p><button type="button" className="filter-button" onClick={() => setRevision(value => value + 1)}>{t('commentReload')}</button></div>
+    {loadError ? <div><p role="alert" className="error">{showError(loadError, 'commentLoadError')}</p><IconButton icon="refresh" label={t('commentReload')} onClick={() => setRevision(value => value + 1)} /></div>
       : !data ? <p role="status" className="field-help">{t('commentLoading')}</p> : <>
         {data.items.length === 0 && <p className="field-help">{t('commentsEmpty')}</p>}
         <ul className="comment-list">{data.items.map(comment => <li key={comment.id}>
           {comment.status !== 'ACTIVE' ? <p className="comment-masked">{t(comment.status === 'HIDDEN' ? 'commentHidden' : 'commentRemoved')}</p> : <>
-            <p className="comment-meta">{comment.mine ? t('commentMine') : t('commentMember', { id: comment.authorId ?? '' })} · <time dateTime={comment.createdAt}>{formatDateTime(comment.createdAt)}</time>
-              {comment.updatedAt !== comment.createdAt && <> · {t('commentEdited')}</>}</p>
+            <div className="meta-chips comment-meta">
+              <span>{comment.mine ? t('commentMine') : t('commentMember', { id: comment.authorId ?? '' })}</span>
+              <time dateTime={comment.createdAt}>{formatDateTime(comment.createdAt)}</time>
+              {comment.updatedAt !== comment.createdAt && <span>{t('commentEdited')}</span>}
+            </div>
             {edit?.id === comment.id ? <form className="report-form" onSubmit={event => {
               event.preventDefault()
               if (edit.body.trim()) void save('PATCH', `/comments/${comment.id}`, { body: edit.body, version: comment.version })
             }}>
               <label htmlFor={`${headingId}-edit`}>{t('commentEditContent')}</label>
               <textarea id={`${headingId}-edit`} maxLength={1000} rows={3} required value={edit.body} onChange={event => setEdit({ id: comment.id, body: event.target.value })} disabled={pending} />
-              <div className="comment-actions"><button className="filter-button" type="submit" disabled={pending || !edit.body.trim()}>{t('commentSaveEdit')}</button>
-                <button className="text-button" type="button" disabled={pending} onClick={() => setEdit(null)}>{t('commentCancel')}</button></div>
+              <div className="comment-actions">
+                <IconButton icon="check" busy={pending} type="submit" label={t('commentSaveEdit')} disabled={pending || !edit.body.trim()} />
+                <IconButton className="text-button" icon="close" label={t('commentCancel')} disabled={pending} onClick={() => setEdit(null)} />
+              </div>
             </form> : <p className="comment-body">{comment.body}</p>}
             {comment.mine && edit?.id !== comment.id && <div className="comment-actions">
               {deletion === comment.id ? <>
                 <p className="field-help">{t('commentDeleteWarning')}</p>
-                <button className="filter-button" type="button" disabled={pending} onClick={() => void save('DELETE', `/comments/${comment.id}?version=${comment.version}`)}>{t('commentConfirmDelete')}</button>
-                <button className="text-button" type="button" disabled={pending} onClick={() => setDeletion(null)}>{t('commentCancel')}</button>
+                <IconButton className="filter-button danger-button" icon="trash" busy={pending} label={t('commentConfirmDelete')} disabled={pending} onClick={() => void save('DELETE', `/comments/${comment.id}?version=${comment.version}`)} />
+                <IconButton className="text-button" icon="close" label={t('commentCancel')} disabled={pending} onClick={() => setDeletion(null)} />
               </> : <>
-                <button className="text-button" type="button" disabled={pending} onClick={() => { setEdit({ id: comment.id, body: comment.body ?? '' }); setDeletion(null) }}>{t('commentEdit')}</button>
-                <button className="text-button" type="button" disabled={pending} onClick={() => { setDeletion(comment.id); setEdit(null) }}>{t('commentDelete')}</button>
+                <IconButton className="text-button" icon="pencil" label={t('commentEdit')} disabled={pending} onClick={() => { setEdit({ id: comment.id, body: comment.body ?? '' }); setDeletion(null) }} />
+                <IconButton className="text-button" icon="trash" label={t('commentDelete')} disabled={pending} onClick={() => { setDeletion(comment.id); setEdit(null) }} />
               </>}
             </div>}
             {token && !comment.mine && comment.authorId !== null && <div className="comment-actions comment-reports">

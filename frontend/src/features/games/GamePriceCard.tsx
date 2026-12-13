@@ -3,6 +3,7 @@ import { safeHttpsLink } from '../../shared/articles'
 import { countryLabel } from '../../shared/contexts/RegionContext'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import type { Translate } from '../../shared/i18n/types'
+import { IconLink } from '../../shared/components/IconAction'
 
 type StoreOffer = {
   shopId: number
@@ -70,11 +71,15 @@ export function GamePriceSummary({ price }: { price: GamePrice }) {
   const amounts = price.enabled && price.status === 'AVAILABLE' ? formatPrices(price, formatCurrency) : null
   const otherShops = (price.offerCount ?? 0) - 1
   return <div className="game-price-summary">{amounts ? <>
-    <strong>{amounts.free ? t('priceFree') : amounts.current}</strong>
-    {(price.discountPercent ?? 0) > 0 && <span className="badge">-{formatNumber(price.discountPercent!)}%</span>}
-    {price.shopName && <span>{price.shopName}</span>}
-    {otherShops > 0 && <span>{t(otherShops === 1 ? 'offerOneMoreShop' : 'offerMoreShops', { count: formatNumber(otherShops) })}</span>}
-    {price.stale && <span>{t('priceStale')}</span>}
+    <div className="price-summary-row">
+      <strong>{amounts.free ? t('priceFree') : amounts.current}</strong>
+      {(price.discountPercent ?? 0) > 0 && <span className="badge">-{formatNumber(price.discountPercent!)}%</span>}
+    </div>
+    {(price.shopName || otherShops > 0 || price.stale) && <div className="price-summary-meta">
+      {price.shopName && <span>{price.shopName}</span>}
+      {otherShops > 0 && <span>{t(otherShops === 1 ? 'offerOneMoreShop' : 'offerMoreShops', { count: formatNumber(otherShops) })}</span>}
+      {price.stale && <span>{t('priceStale')}</span>}
+    </div>}
   </> : <span>{priceMessage(price, t)}</span>}</div>
 }
 
@@ -114,8 +119,8 @@ function StoreOffers({ offers }: { offers: StoreOffer[] }) {
             <td>{prices.regular}</td>
             <td>{formatNumber(offer.discountPercent)}%</td>
             <td>
-              <a className="text-button" href={deal} target="_blank" rel="noopener noreferrer"
-                aria-label={t('offerVisitShop', { shop: offer.shopName })}>{t('priceShopLink')}</a>
+              <IconLink className="filter-button" icon="external" label={t('offerVisitShop', { shop: offer.shopName })}
+                href={deal} target="_blank" rel="noopener noreferrer" />
               {offer.voucher && <p className="field-help">{t('offerVoucher')} <code>{offer.voucher}</code></p>}
               {endsAt && <p className="field-help">{t('offerEnds')} <time dateTime={offer.expiryAt ?? undefined}>{endsAt}</time></p>}
             </td>
@@ -136,16 +141,21 @@ export default function GamePriceCard({ data }: { data: GamePrice }) {
 
   return <section className="game-price-card" aria-labelledby={titleId}>
     <div className="list-summary"><h2 id={titleId}>{t('priceTitle')}</h2>
-      {price.enabled && <a className="text-button" href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer">{t('priceSource')}</a>}
+      {price.enabled && <IconLink icon="info" label={t('priceSource')} href="https://isthereanydeal.com/" target="_blank" rel="noopener noreferrer" />}
     </div>
     {amounts ? <>
       <div className="game-price-main">
-        {amounts.free ? <strong className="game-price-amount">{t('priceFree')}</strong> : <>
-          <span className="game-price-label">{t('priceCurrent')}</span><strong className="game-price-amount">{amounts.current}</strong>
-          {amounts.regular && (price.discountPercent ?? 0) > 0 && <span className="game-price-label">{t('priceRegular')} <del>{amounts.regular}</del></span>}
-          {price.discountPercent !== null && price.discountPercent > 0 && <span className="badge">-{formatNumber(price.discountPercent)}%</span>}
-        </>}
-        {dealUrl && <a className="filter-button game-price-link" href={dealUrl} target="_blank" rel="noopener noreferrer">{t('priceShopLink')}</a>}
+        <div className="game-price-figures">
+          {amounts.free ? <strong className="game-price-amount">{t('priceFree')}</strong> : <>
+            <div className="game-price-current">
+              <span className="game-price-label">{t('priceCurrent')}</span>
+              <strong className="game-price-amount">{amounts.current}</strong>
+              {price.discountPercent !== null && price.discountPercent > 0 && <span className="badge">-{formatNumber(price.discountPercent)}%</span>}
+            </div>
+            {amounts.regular && (price.discountPercent ?? 0) > 0 && <span className="game-price-label">{t('priceRegular')} <del>{amounts.regular}</del></span>}
+          </>}
+        </div>
+        {dealUrl && <IconLink className="filter-button game-price-link" icon="cart" label={t('priceShopLink')} href={dealUrl} target="_blank" rel="noopener noreferrer" />}
       </div>
       <dl className="game-price-meta">
         {price.shopName && <div><dt>{t('priceShop')}</dt><dd>{price.shopName}</dd></div>}

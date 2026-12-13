@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import Icon from '../../shared/components/Icon'
 
 export default function AuthPanel({ signup, email, password, pending, notice, needsLogin, error, fields,
   onEmailChange, onPasswordChange, onSubmit, onNavigate }: {
@@ -29,13 +30,13 @@ export default function AuthPanel({ signup, email, password, pending, notice, ne
         aria-describedby={fields.password ? 'password-help password-error' : 'password-help'} />
         <span className="field-help" id="password-help">{t('authPasswordHelp')}</span>
         {fields.password && <span className="field-error" id="password-error">{fields.password}</span>}</div>
-      <button className="primary-button" disabled={pending} type="submit">
-        {t(pending ? 'authSubmitting' : signup ? 'authSignup' : 'authLogin')}<span aria-hidden="true">↗</span>
+      <button className="primary-button auth-submit" disabled={pending} type="submit">
+        {t(pending ? 'authSubmitting' : signup ? 'authSignup' : 'authLogin')}
       </button>
     </form>
     <p className="switch-form">{t(signup ? 'authHaveAccount' : 'authNeedAccount')}{' '}
       <button type="button" className="text-button" onClick={() => onNavigate(signup ? 'login' : 'signup')}>{t(signup ? 'authLogin' : 'authSignup')}</button>
     </p>
-    <div className="session-note"><span aria-hidden="true">◈</span><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
+    <div className="session-note"><Icon name="info" size={16} /><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
   </section>
 }

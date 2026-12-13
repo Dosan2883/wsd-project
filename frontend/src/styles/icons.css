@@ -1,0 +1,465 @@
+/* 아이콘 버튼과 줄 나눔 공통 규칙 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.icon-spin {
+  animation: news-spin 800ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-spin {
+    animation: none;
+  }
+}
+
+.icon-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  line-height: 1;
+}
+
+.text-button.icon-only {
+  color: #43623d;
+}
+
+.text-button.icon-only:hover,
+a.icon-only:hover {
+  background: var(--color-tint);
+  text-decoration: none;
+}
+
+.filter-button.icon-only {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #365a3e;
+}
+
+.filter-button.icon-only:hover {
+  background: var(--color-tint);
+}
+
+.filter-button[aria-expanded="true"] {
+  background: #254a3d;
+  color: #e4f1cf;
+}
+
+.danger-button {
+  border: 0;
+  background: #fcebe7;
+  color: #9c3828;
+}
+
+.danger-button:hover {
+  background: #f8dad3;
+}
+
+.primary-button.auth-submit {
+  justify-content: center;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.with-icon.text-button:hover {
+  text-decoration: none;
+}
+
+.with-icon.text-button:hover .icon-label {
+  text-decoration: underline;
+}
+
+.primary-button.with-icon {
+  display: flex;
+  justify-content: space-between;
+}
+
+.primary-button.icon-only {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  margin: 0;
+  border-radius: 12px;
+  justify-content: center;
+}
+
+.primary-button .icon {
+  color: #c2d8a6;
+}
+
+.ingestion-start {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.price-sync-info {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.price-sync-info h2 {
+  margin: 0;
+}
+
+.price-sync-info select {
+  max-width: 280px;
+}
+
+/* 헤더: 메뉴를 아이콘 한 줄로 */
+.header-nav {
+  gap: 4px;
+}
+
+.header-nav .text-button:not(.icon-only) {
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.header-nav .icon-only {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.header-nav .icon-only[aria-current=page] {
+  background: #254a3d;
+  color: #e4f1cf;
+  text-decoration: none;
+}
+
+.header-nav-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: #d5dccd;
+}
+
+/* 푸터의 지역·언어 선택 */
+.footer {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.footer-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.footer-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-left: auto;
+  letter-spacing: normal;
+}
+
+.header-pref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #43623d;
+}
+
+.header-pref select {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #cbd3c8;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: #183927;
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.header-pref select:focus-visible {
+  outline: 2px solid #35633e;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1180px) {
+  .header-caption {
+    display: none;
+  }
+}
+
+/* 필터 줄 분리 */
+.news-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.catalog-filters {
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+.catalog-filters .news-search {
+  flex: 1;
+}
+
+.catalog-filter-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 페이지 상단의 뒤로 가기 같은 보조 동작 묶음 */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.page-toolbar .back-to-list {
+  margin: 0;
+}
+
+.back-to-list.icon-only {
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #4f6c3e;
+}
+
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.article-external-bar {
+  margin-top: 24px;
+}
+
+.original-link.icon-only {
+  margin-top: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* 페이지네이션 아이콘 버튼 */
+.pagination .pagination-link {
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #365a3e;
+}
+
+.pagination .pagination-link[aria-disabled="true"] {
+  opacity: .42;
+  background: transparent;
+}
+
+/* 여러 수치를 칸으로 나눠 표시 */
+.stat-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.stat-list > div {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #ffffffa8;
+}
+
+.stat-list dt {
+  font-size: 11px;
+  color: #5e7a58;
+}
+
+.stat-list dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #26472f;
+}
+
+.result-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* 한 줄로 이어지던 메타 정보를 칩으로 */
+.meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meta-chips > li,
+.meta-chips > span,
+.meta-chips > time {
+  background: #eff2ea;
+  color: #435b3e;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: var(--font-size-sm);
+}
+
+.card-meta {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0;
+}
+
+.card-meta .field-help {
+  margin: 0;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0e7;
+}
+
+.card-actions .game-bookmark-action,
+.game-external-links .game-bookmark-action {
+  margin: 0;
+}
+
+.game-external-links {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+/* 가격 요약 줄 나눔 */
+.price-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.price-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: #717d68;
+}
+
+.game-price-figures {
+  display: grid;
+  gap: 4px;
+}
+
+.game-price-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+}
+
+/* 좋아요 */
+.like-button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: #a24a3a;
+}
+
+.like-button:hover {
+  background: #fbeae6;
+}
+
+.reaction-actions .like-button[aria-pressed="true"] {
+  background: #fbeae6;
+  color: #b23b28;
+}
+
+.reaction-count.with-icon {
+  color: #a24a3a;
+}
+
+/* 즐겨찾기 */
+.bookmark-toggle[aria-pressed="true"] {
+  color: #b98a12;
+  background: #fbf3d9;
+}
+
+.bookmark-toggle {
+  border: 0;
+  background: transparent;
+  color: #6d7d61;
+}
+
+.bookmark-toggle:hover {
+  background: #fbf3d9;
+}
+
+.account-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.account-actions .primary-button {
+  margin-top: 0;
+}
+
+@media (max-width: 720px) {
+  .header-nav .icon-only {
+    width: 36px;
+    height: 36px;
+  }
+  .header-nav-divider {
+    display: none;
+  }
+  .catalog-filters {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .catalog-filters .news-search {
+    flex-basis: 100%;
+  }
+  .ingestion-start {
+    margin-left: 0;
+  }
+}

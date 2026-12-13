@@ -68,7 +68,7 @@
   padding: 9px 10px;
   color: #365a3e;
   background: #f6f8f1;
-  border: 1px solid #e2e8d9;
+  border: 0;
   border-radius: 6px;
   font-size: var(--font-size-sm);
 }
@@ -355,7 +355,6 @@
 
 .reaction-actions button[aria-pressed="true"] {
   background: #254a3d;
-  border-color: #254a3d;
   color: var(--color-surface);
 }
 

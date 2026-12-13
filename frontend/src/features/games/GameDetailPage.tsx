@@ -5,6 +5,7 @@ import { localizedGameName, safeHttpsLink, trustedThumbnail } from '../../shared
 import GamePriceCard from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
 import GameBookmarkButton from './GameBookmarkButton'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 import { useHashChange } from '../../shared/hooks/useHashChange'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { useRegion } from '../../shared/contexts/RegionContext'
@@ -73,13 +74,15 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
   const storeLink = game && Number.isInteger(game.steamAppId) && game.steamAppId > 0 && game.steamAppId <= 4294967295
     ? `https://store.steampowered.com/app/${game.steamAppId}/` : null
   return <main className="news-layout game-detail-layout">
-    <a href="#/articles" className="back-to-list">{t('detailBackNews')}</a>
-    <a href="#/games" className="text-button">{t('browseGames')}</a>
+    <div className="page-toolbar">
+      <IconLink className="text-button back-to-list" icon="arrowLeft" label={t('detailBackNews')} href="#/articles" />
+      <IconLink className="text-button" icon="gamepad" label={t('browseGames')} href="#/games" />
+    </div>
     {(!ready || loading) && <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />{t('detailLoading')}</p>}
     {ready && error && <section className="news-state">
       <h1>{t(error.status === 404 ? 'detailMissingTitle' : 'detailErrorTitle')}</h1>
       <p className="error" role="alert">{showError(error, 'detailError')}</p>
-      {error.status !== 404 && <button type="button" className="filter-button" onClick={() => setRetry(value => value + 1)}>{t('retryAction')}</button>}
+      {error.status !== 404 && <IconButton icon="refresh" label={t('retryAction')} onClick={() => setRetry(value => value + 1)} />}
     </section>}
     {ready && !loading && game && <>
       <article className="game-detail-card">
@@ -92,14 +95,14 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
               <span>{t('detailCoverMissing')}</span>
             </div>}
           <div className="game-detail-heading"><span className="eyebrow">{t('detailLabel')}</span><h1>{title}</h1>
-            <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
-              onChange={bookmarked => setGame(current => current?.id === game.id ? { ...current, bookmarked } : current)} />
+            <div className="game-external-links">
+              <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
+                onChange={bookmarked => setGame(current => current?.id === game.id ? { ...current, bookmarked } : current)} />
+              {storeLink && <IconLink className="filter-button" icon="store" label={t('detailSteam')} href={storeLink} target="_blank" rel="noopener noreferrer" />}
+              {officialLink && <IconLink className="filter-button" icon="globe" label={t('detailOfficial')} href={officialLink} target="_blank" rel="noopener noreferrer" />}
+            </div>
             {!hasMetadata && (game.syncStatus === 'PENDING' || game.syncStatus === 'UNMAPPED') && <p className="notice">{t('detailMetadataPending')}</p>}
             {!hasMetadata && game.syncStatus === 'FAILED' && <p className="notice">{t('detailMetadataFailed')}</p>}
-            <div className="game-external-links">
-              {storeLink && <a className="filter-button" href={storeLink} target="_blank" rel="noopener noreferrer">{t('detailSteam')}</a>}
-              {officialLink && <a className="filter-button" href={officialLink} target="_blank" rel="noopener noreferrer">{t('detailOfficial')}</a>}
-            </div>
             {game.syncedAt && Number.isFinite(Date.parse(game.syncedAt)) && <p className="game-updated">
               {t('detailUpdated')} <time dateTime={game.syncedAt}>{formatDateTime(game.syncedAt, true)}</time>
             </p>}
@@ -123,7 +126,7 @@ export default function GameDetailPage({ token, onAuthFailure = ignoreAuthFailur
       <section className="game-latest-news" aria-labelledby="game-latest-title">
         <div className="list-summary">
           <h2 id="game-latest-title">{t('detailLatest')}</h2>
-          <a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('detailAllNews')}</a>
+          <IconLink icon="news" label={t('detailAllNews')} href={`#/articles?gameId=${game.id}`} />
         </div>
         {game.latestNews.length ? <ul className="game-news-list">{game.latestNews.map(article => <li key={article.id}>
           <h3><a href={`#/articles/${article.id}?gameId=${game.id}`}>{article.title}</a></h3>

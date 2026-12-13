@@ -3,6 +3,7 @@ import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { countryLabel, useRegion } from '../../shared/contexts/RegionContext'
+import { IconButton, StatList } from '../../shared/components/IconAction'
 
 type PriceSyncSummary = { total: number; available: number; noListing: number; unmapped: number; failed: number }
 
@@ -45,26 +46,29 @@ export default function PriceSyncPanel({ token, onAuthFailure }: { token: string
   }
 
   return <section className="price-sync-section" aria-labelledby="price-sync-title">
-    <div className="ingestion-controls"><h2 id="price-sync-title">{t('priceSyncTitle')}</h2>
-      {syncCountry && <label className="preference-label" htmlFor={countryId}>{t('priceSyncCountry')}
-        <select id={countryId} value={syncCountry} disabled={pending} onChange={event => setSelectedCountry(event.target.value)}>
-          {countries.map(option => <option key={option.code} value={option.code}>{countryLabel(option.code, t)} · {option.currency}</option>)}
-        </select>
-      </label>}
-      <button type="button" className="primary-button ingestion-start" disabled={pending || !ready}
-        onClick={() => { void sync() }}>
-        {t(pending ? 'priceSyncPending' : 'priceSyncStart')}
-      </button>
+    <div className="ingestion-controls">
+      <div className="price-sync-info">
+        <h2 id="price-sync-title">{t('priceSyncTitle')}</h2>
+        {syncCountry && <label className="preference-label" htmlFor={countryId}>{t('priceSyncCountry')}
+          <select id={countryId} value={syncCountry} disabled={pending} onChange={event => setSelectedCountry(event.target.value)}>
+            {countries.map(option => <option key={option.code} value={option.code}>{countryLabel(option.code, t)} · {option.currency}</option>)}
+          </select>
+        </label>}
+      </div>
+      <IconButton className="primary-button ingestion-start" icon="refresh" busy={pending} disabled={pending || !ready}
+        label={t(pending ? 'priceSyncPending' : 'priceSyncStart')} onClick={() => { void sync() }} />
     </div>
     {error && <p className="error" role="alert">{showError(error, 'priceSyncError')}</p>}
     {completed && <div className="notice" role="status">
-      {completed.country && <p>{countryLabel(completed.country, t)}</p>}
-      <p>{t('priceSyncResult', {
-        total: formatNumber(completed.summary.total), available: formatNumber(completed.summary.available),
-        noListing: formatNumber(completed.summary.noListing), unmapped: formatNumber(completed.summary.unmapped),
-        failed: formatNumber(completed.summary.failed),
-      })}</p>
-      <p>{t('priceSyncFinished')} <time dateTime={completed.finishedAt}>{formatDateTime(completed.finishedAt, true)}</time></p>
+      {completed.country && <p className="result-title">{countryLabel(completed.country, t)}</p>}
+      <StatList items={[
+        { label: t('statTotal'), value: formatNumber(completed.summary.total) },
+        { label: t('priceStatAvailable'), value: formatNumber(completed.summary.available) },
+        { label: t('priceStatNoListing'), value: formatNumber(completed.summary.noListing) },
+        { label: t('priceStatUnmapped'), value: formatNumber(completed.summary.unmapped) },
+        { label: t('statFailed'), value: formatNumber(completed.summary.failed) },
+      ]} />
+      <p className="field-help">{t('priceSyncFinished')} <time dateTime={completed.finishedAt}>{formatDateTime(completed.finishedAt, true)}</time></p>
     </div>}
   </section>
 }

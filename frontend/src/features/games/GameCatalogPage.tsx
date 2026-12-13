@@ -8,6 +8,8 @@ import type { GamePrice } from './GamePriceCard'
 import { useHashChange } from '../../shared/hooks/useHashChange'
 import type { PageResponse } from '../../shared/api'
 import Pagination from '../../shared/components/Pagination'
+import Icon from '../../shared/components/Icon'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { countryLabel, useRegion } from '../../shared/contexts/RegionContext'
 import { hashUrl } from '../../shared/routing'
@@ -63,21 +65,23 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
         <p>{t('catalogIntro')}</p>
       </div>
     </div>
-    <form className="news-filters" role="search" onSubmit={search}>
+    <form className="news-filters catalog-filters" role="search" onSubmit={search}>
       <div className="news-search">
         <label htmlFor="catalog-search">{t('catalogSearch')}</label>
         <div>
           <input id="catalog-search" type="search" maxLength={100} value={query}
             onChange={event => setQuery(event.target.value)} />
-          <button className="filter-button" type="submit">{t('catalogSearchButton')}</button>
+          <IconButton type="submit" icon="search" label={t('catalogSearchButton')} />
         </div>
       </div>
-      <a className="text-button" href="#/articles">{t('catalogNewsLink')}</a>
-      {token && <a className="text-button" href="#/my-page">{t('catalogBookmarksLink')}</a>}
+      <div className="catalog-filter-links">
+        <IconLink className="filter-button" icon="news" label={t('catalogNewsLink')} href="#/articles" />
+        {token && <IconLink className="filter-button" icon="star" label={t('catalogBookmarksLink')} href="#/my-page" />}
+      </div>
     </form>
     {ready && error && !(token && isAuthFailure(error)) ? <div className="news-state">
       <p className="error" role="alert">{showError(error, 'catalogError')}</p>
-      <button className="filter-button" type="button" onClick={refetch}>{t('retryAction')}</button>
+      <IconButton icon="refresh" label={t('retryAction')} onClick={refetch} />
     </div>
       : !ready || loading || !data ? <p className="news-state" role="status">{t('catalogLoading')}</p> : <>
         <div className="list-summary">
@@ -87,6 +91,7 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
         {data.items.some(game => cachedPriceNeedsRefresh(game.price)) && <p className="field-help">{t('cachedRegionHint')}</p>}
         {data.items.length ? <ul className="game-catalog-grid">{data.items.map(game => {
           const coverUrl = trustedThumbnail(game.coverUrl)
+          const newsLabel = t('catalogLatestNews', { count: formatNumber(game.publishedArticleCount) })
           return <li className="game-catalog-card" key={game.id}>
           <a href={`#/games/${game.id}`} className="game-catalog-cover"
             aria-label={t('catalogOpenGame', { name: localizedGameName(game, locale) })}>
@@ -95,15 +100,24 @@ export default function GameCatalogPage({ token, onAuthFailure }: { token?: stri
               : <span aria-hidden="true">G.</span>}
           </a>
           <div className="game-catalog-content"><h3><a href={`#/games/${game.id}`}>{localizedGameName(game, locale)}</a></h3>
-            <p className="field-help">{game.genres.join(' · ') || t('noGenres')}{game.releaseDate && ` · ${formatDate(game.releaseDate)}`}</p>
+            <div className="card-meta">
+              <p className="field-help">{game.genres.join(' · ') || t('noGenres')}</p>
+              {game.releaseDate && <p className="field-help">{formatDate(game.releaseDate)}</p>}
+            </div>
             <GamePriceSummary price={game.price} />
-            <a className="text-button" href={`#/articles?gameId=${game.id}`}>{t('catalogLatestNews', { count: formatNumber(game.publishedArticleCount) })}</a>
-            <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
-              onChange={bookmarked => setData(current => current && { ...current, items: current.items.map(item => item.id === game.id ? { ...item, bookmarked } : item) })} />
+            <div className="card-actions">
+              <a className="text-button with-icon" href={`#/articles?gameId=${game.id}`} title={newsLabel}>
+                <Icon name="news" />
+                <span className="sr-only">{newsLabel}</span>
+                <span aria-hidden="true">{formatNumber(game.publishedArticleCount)}</span>
+              </a>
+              <GameBookmarkButton gameId={game.id} bookmarked={game.bookmarked} token={token} onAuthFailure={onAuthFailure}
+                onChange={bookmarked => setData(current => current && { ...current, items: current.items.map(item => item.id === game.id ? { ...item, bookmarked } : item) })} />
+            </div>
           </div>
         </li> })}</ul> : <div className="news-state">
           <p>{t(route.q ? 'catalogNoResults' : 'catalogEmpty')}</p>
-          {route.q && <a className="text-button" href={listUrl(0, '')}>{t('catalogAll')}</a>}
+          {route.q && <IconLink className="filter-button" icon="gamepad" label={t('catalogAll')} href={listUrl(0, '')} />}
         </div>}
         {(route.page > 0 || data.totalPages > 1) && <Pagination page={route.page} totalPages={data.totalPages}
           label={t('catalogPages')} hrefForPage={listUrl} />}

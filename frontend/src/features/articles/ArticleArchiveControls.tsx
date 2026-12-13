@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton } from '../../shared/components/IconAction'
 
 type ArchiveResult = {
   savedCount: number
@@ -54,10 +55,8 @@ export default function ArticleArchiveControls({
   return <div className="article-archive">
     {result?.exhausted || exhausted ? <p role="status">{t(result?.exhausted ? 'archiveCompleted' : 'archiveExhausted')}</p>
       : token ? <>
-        <button type="button" className="filter-button" disabled={loading} onClick={() => void loadOlder()}>
-          {loading && <span className="news-spinner" aria-hidden="true" />}
-          {t(loading ? 'archiveLoading' : 'archiveLoadOlder')}
-        </button>
+        <IconButton icon="archive" busy={loading} disabled={loading}
+          label={t(loading ? 'archiveLoading' : 'archiveLoadOlder')} onClick={() => void loadOlder()} />
         {error ? <p role="alert" className="error">{showError(error, 'archiveUnavailable')}</p>
           : result?.savedCount === 0 && !loading && <p role="status">{t('archiveNoNewArticles')}</p>}
       </> : <a className="text-button" href="#/login">{t('archiveLoginLink')}</a>}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import { IconLink } from '../../shared/components/IconAction'
 import { statusLabels } from '../../shared/reports'
 import type { InboxItem, ReportStatus, ResultPage } from '../../shared/reports'
 import { LoadNotice, Pages, ReportDetailScreen, ReportEntry, useReportData } from './ReportCenterShared'
@@ -21,7 +22,7 @@ export default function ReportInbox(props: Access) {
   if (selected !== null) return <ReportDetailScreen id={selected} goBack={() => setSelected(null)} {...props} />
 
   return <main className="news-layout report-layout">
-    <div className="report-heading"><h1>{t('adminReports')}</h1><a className="filter-button" href="#/moderation-actions">{t('adminHistory')}</a></div>
+    <div className="report-heading"><h1>{t('adminReports')}</h1><IconLink className="filter-button" icon="history" label={t('adminHistory')} href="#/moderation-actions" /></div>
     <div className="report-filters">
       <label>{t('adminReportStatus')} <select value={status} onChange={event => { setStatus(event.target.value as ReportStatus | ''); setPage(0) }}>
         <option value="">{t('adminAllStatuses')}</option>

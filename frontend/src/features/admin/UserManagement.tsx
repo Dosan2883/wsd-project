@@ -6,6 +6,7 @@ import AdminActionForm from './AdminActionForm'
 import type { ManagedUser, ResultPage } from '../../shared/reports'
 import { userStatuses } from '../../shared/reports'
 import Pagination from '../../shared/components/Pagination'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 
 export default function UserManagement({ token, currentUserId, onAuthFailure }: {
   token: string; currentUserId: number; onAuthFailure: (failure: ApiError) => void
@@ -44,12 +45,12 @@ export default function UserManagement({ token, currentUserId, onAuthFailure }: 
   }
 
   return <main className="news-layout report-layout">
-    <div className="report-heading"><h1>{t('adminUsers')}</h1><a href="#/moderation-actions" className="filter-button">{t('adminHistory')}</a></div>
+    <div className="report-heading"><h1>{t('adminUsers')}</h1><IconLink className="filter-button" icon="history" label={t('adminHistory')} href="#/moderation-actions" /></div>
     <form className="user-search" role="search" aria-label={t('adminUserSearch')} onSubmit={search}>
       <label htmlFor="user-email-search">{t('adminEmailSearch')}</label>
       <div className="steam-picker-search">
         <input id="user-email-search" type="search" value={input} maxLength={100} onChange={event => setInput(event.target.value)} />
-        <button className="filter-button" type="submit">{t('adminUserSearch')}</button>
+        <IconButton type="submit" icon="search" label={t('adminUserSearch')} />
       </div>
       <label htmlFor="user-status-filter">{t('adminUserStatus')}</label>
       <select id="user-status-filter" value={query.status} onChange={event => {
@@ -63,11 +64,16 @@ export default function UserManagement({ token, currentUserId, onAuthFailure }: 
     </form>
     {notice && <p className="notice" role="status">{t(notice)}</p>}
     {error ? <div className="news-state"><p className="error" role="alert">{showError(error, 'adminUsersError')}</p>
-      <button className="filter-button" type="button" onClick={refresh}>{t('adminRetry')}</button></div>
+      <IconButton icon="refresh" label={t('adminRetry')} onClick={refresh} /></div>
       : !data ? <p className="news-state" role="status">{t('adminUsersLoading')}</p> : <>
         <ul className="report-list">{data.items.map(user => <li className="report-entry" key={user.id}>
           <h2>{user.email}</h2>
-          <p>{t('adminUserId', { id: user.id })} · {t(user.role === 'ADMIN' ? 'accountAdmin' : 'accountMember')} · {t(userStatuses[user.status])}{user.id === currentUserId && ` · ${t('accountTitle')}`}</p>
+          <div className="meta-chips">
+            <span>{t('adminUserId', { id: user.id })}</span>
+            <span>{t(user.role === 'ADMIN' ? 'accountAdmin' : 'accountMember')}</span>
+            <span>{t(userStatuses[user.status])}</span>
+            {user.id === currentUserId && <span>{t('accountTitle')}</span>}
+          </div>
           {user.suspensionReason && <p className="report-text">{t('adminSuspensionReason', { reason: user.suspensionReason })}</p>}
           {user.suspendedAt && <p>{t('adminSuspensionDate', { date: formatDateTime(user.suspendedAt) })}</p>}
           {selected?.id === user.id ? <AdminActionForm key={`${user.id}:${user.version}`} token={token}
@@ -76,9 +82,9 @@ export default function UserManagement({ token, currentUserId, onAuthFailure }: 
             maxLength={user.status === 'ACTIVE' ? 500 : 1000} onAuthFailure={onAuthFailure}
             onComplete={() => { setNotice(user.status === 'ACTIVE' ? 'adminUserSuspended' : 'adminUserRestored'); refresh() }}
             onCancel={() => setSelected(null)} onRefresh={refresh} />
-            : user.id !== currentUserId && <button className="filter-button" type="button" onClick={() => { setSelected(user); setNotice(null) }}>
-              {t(user.status === 'ACTIVE' ? 'adminUserSuspend' : 'adminUserRestore')}
-            </button>}
+            : user.id !== currentUserId && <IconButton icon={user.status === 'ACTIVE' ? 'ban' : 'undo'}
+              label={t(user.status === 'ACTIVE' ? 'adminUserSuspend' : 'adminUserRestore')}
+              onClick={() => { setSelected(user); setNotice(null) }} />}
         </li>)}</ul>
         {data.items.length === 0 && <p className="news-state">{t('adminUsersEmpty')}</p>}
         {(query.page > 0 || data.totalPages > 1) && <Pagination page={query.page} totalPages={data.totalPages}

@@ -100,6 +100,7 @@
 .news-heading p {
   font-size: 13px;
   color: #7b8178;
+  max-width: 60ch;
 }
 
 .news-mark {
@@ -113,7 +114,8 @@
 
 .news-filters {
   display: flex;
-  gap: 18px;
+  flex-direction: column;
+  gap: 16px;
   padding: 22px 24px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -157,7 +159,8 @@
 }
 
 .game-filter {
-  min-width: 200px;
+  flex: 1 1 260px;
+  max-width: 460px;
 }
 
 .game-filter select {
@@ -165,8 +168,8 @@
 }
 
 .filter-button {
-  border: 1px solid #d3ddca;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 8px;
   background: var(--color-tint);
   color: #365a3e;
   font-size: var(--font-size-sm);
@@ -311,8 +314,8 @@
 
 .pagination a {
   padding: 8px 13px;
-  border: 1px solid #d8dfce;
-  border-radius: 5px;
+  border: 0;
+  border-radius: 8px;
 }
 
 .pagination [aria-disabled=true] {
@@ -359,12 +362,13 @@
   font-size: 14px;
   line-height: 2.2;
   color: var(--color-muted);
+  max-width: 65ch;
 }
 
 .original-link {
   display: inline-block;
-  border: 1px solid #d6dfca;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 8px;
   font-size: var(--font-size-sm);
   padding: 12px 18px;
   color: #4f6c3e;
@@ -372,12 +376,9 @@
   background: #f7f9f1;
 }
 
-@media(max-width:1000px) {
+@media(max-width:1100px) {
   .article-grid {
     grid-template-columns: repeat(2,minmax(0,1fr));
-  }
-  .header-caption {
-    display: none;
   }
   .news-heading h1 {
     font-size: 30px;

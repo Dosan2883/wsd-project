@@ -1,6 +1,8 @@
 import { createElement, Fragment, useId, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import Icon from '../../shared/components/Icon'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 import { parseSteamBbcode, parseYoutubeId, safeHttpsOrHttpLink, trustedSteamMedia } from '../../shared/steamBbcode'
 import type { BbNode, ImageNode } from '../../shared/steamBbcode'
 
@@ -78,9 +80,9 @@ function BbCarousel({ images }: { images: ImageNode[] }) {
     }}>
     <BbImage key={valid[active].src} image={valid[active]} label={t('bbImageNumber', { number: formatNumber(active + 1) })} />
     <div className="bb-carousel-controls">
-      <button className="filter-button" type="button" onClick={previous} aria-label={t('bbPreviousImage')}>← {t('paginationPrevious')}</button>
+      <IconButton icon="chevronLeft" label={t('bbPreviousImage')} onClick={previous} />
       <span className="bb-carousel-count" aria-live="polite">{formatNumber(active + 1)} / {formatNumber(valid.length)}</span>
-      <button className="filter-button" type="button" onClick={next} aria-label={t('bbNextImage')}>{t('paginationNext')} →</button>
+      <IconButton icon="chevronRight" label={t('bbNextImage')} onClick={next} />
     </div>
     <div className="bb-carousel-indicators" role="group" aria-label={t('bbSelectImage')}>{valid.map((image, position) =>
       <button key={`${image.src}:${position}`} type="button" aria-label={t('bbViewImage', { number: formatNumber(position + 1) })}
@@ -93,8 +95,8 @@ function BbSpoiler({ children }: { children: ReactNode }) {
   const [revealed, setRevealed] = useState(false)
   const contentId = useId()
   return <div className="bb-spoiler">
-    <button className="filter-button" type="button" aria-expanded={revealed} aria-controls={contentId}
-      onClick={() => setRevealed(value => !value)}>{t(revealed ? 'bbHideSpoiler' : 'bbShowSpoiler')}</button>
+    <IconButton icon={revealed ? 'eyeOff' : 'eye'} label={t(revealed ? 'bbHideSpoiler' : 'bbShowSpoiler')}
+      aria-expanded={revealed} aria-controls={contentId} onClick={() => setRevealed(value => !value)} />
     <div id={contentId}>{revealed ? <div className="bb-spoiler-content">{children}</div>
       : <span className="bb-spoiler-mask" aria-hidden="true">{t('bbSpoilerHidden')}</span>}</div>
   </div>
@@ -129,9 +131,10 @@ function BbYoutubePreview({ videoId }: { videoId: string }) {
       : <button className="bb-youtube-play" type="button" aria-label={t('bbYoutubePlay')} onClick={() => setLoaded(true)}>
         <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={event => { event.currentTarget.hidden = true }} />
-        <span className="bb-youtube-play-symbol" aria-hidden="true">▶</span><span className="bb-youtube-play-label">{t('bbLoadVideo')}</span>
+        <span className="bb-youtube-play-symbol" aria-hidden="true"><Icon name="play" filled size={44} /></span><span className="bb-youtube-play-label">{t('bbLoadVideo')}</span>
       </button>}
-    <a className="bb-youtube-external" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer">{t('bbViewOnYoutube')}</a>
+    <IconLink className="bb-youtube-external" icon="external" label={t('bbViewOnYoutube')}
+      href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer" />
   </section>
 }
 

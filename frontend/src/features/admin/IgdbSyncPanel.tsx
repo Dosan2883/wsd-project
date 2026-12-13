@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton, StatList } from '../../shared/components/IconAction'
 
 type SyncResult = { total: number; synced: number; unmapped: number; failed: number; errors: { gameId: number; message: string }[] }
 
@@ -37,12 +38,18 @@ export default function IgdbSyncPanel({ token, onAuthFailure }: { token: string;
 
   return <section className="igdb-sync-section" aria-labelledby="igdb-sync-title">
     <div className="ingestion-controls"><div><h2 id="igdb-sync-title">{t('igdbTitle')}</h2><p>{t('igdbIntro')}</p></div>
-      <button type="button" className="primary-button ingestion-start" disabled={pending} onClick={() => { void sync() }}>{t(pending ? 'igdbPending' : 'igdbSync')}</button>
+      <IconButton className="primary-button ingestion-start" icon="refresh" busy={pending} disabled={pending}
+        label={t(pending ? 'igdbPending' : 'igdbSync')} onClick={() => { void sync() }} />
     </div>
     {error && <p className="error" role="alert">{showError(error, 'igdbSyncError')}</p>}
-    {result && <div className="notice" role="status"><p>{t('igdbResult', {
-      total: formatNumber(result.total), synced: formatNumber(result.synced), unmapped: formatNumber(result.unmapped), failed: formatNumber(result.failed),
-    })}</p>
+    {result && <div className="notice" role="status">
+      <p className="result-title">{t('igdbResultTitle')}</p>
+      <StatList items={[
+        { label: t('statTotal'), value: formatNumber(result.total) },
+        { label: t('statSynced'), value: formatNumber(result.synced) },
+        { label: t('statUnmapped'), value: formatNumber(result.unmapped) },
+        { label: t('statFailed'), value: formatNumber(result.failed) },
+      ]} />
       {result.errors.length > 0 && <ul>{result.errors.map((item, index) => <li key={`${item.gameId}-${index}`}>
         <a href={`#/games/${item.gameId}`}>{t('igdbGameId', { id: item.gameId })}</a> · {item.message}
       </li>)}</ul>}

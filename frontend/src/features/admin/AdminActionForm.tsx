@@ -4,6 +4,7 @@ import { api, ApiError, isAuthFailure, toApiError } from '../../shared/api'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import type { AdministrativeResult } from '../../shared/reports'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton } from '../../shared/components/IconAction'
 
 export default function AdminActionForm({ path, version, previousActionId, label, token, maxLength = 1000, onAuthFailure, onComplete, onCancel, onRefresh }: {
   path: string; version: number; previousActionId?: number; label: string; token: string; maxLength?: number
@@ -46,12 +47,11 @@ export default function AdminActionForm({ path, version, previousActionId, label
     <textarea id={reasonId} rows={3} maxLength={maxLength} required value={reason} disabled={pending}
       onChange={event => setReason(event.target.value)} />
     {error && <p className="error" role="alert">{showError(error, 'adminSaveFailure')}</p>}
-    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>{t('adminRefreshState')}</button>}
+    {error?.status === 409 && <IconButton className="text-button" icon="refresh" label={t('adminRefreshState')} onClick={onRefresh} />}
     <div className="comment-actions">
-      <button className="filter-button" type="submit" disabled={pending || !reason.trim() || error?.status === 409}>
-        {pending ? t('adminSaving') : t('adminActionSave', { label })}
-      </button>
-      <button className="text-button" type="button" disabled={pending} onClick={onCancel}>{t('adminCancel')}</button>
+      <IconButton icon="check" busy={pending} type="submit" label={pending ? t('adminSaving') : t('adminActionSave', { label })}
+        disabled={pending || !reason.trim() || error?.status === 409} />
+      <IconButton className="text-button" icon="close" label={t('adminCancel')} disabled={pending} onClick={onCancel} />
     </div>
   </form>
 }

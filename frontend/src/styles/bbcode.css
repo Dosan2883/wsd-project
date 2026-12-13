@@ -28,6 +28,7 @@
 
 .bb-content p {
   margin: .9em 0;
+  max-width: 65ch;
 }
 
 .bb-content hr {
@@ -39,6 +40,7 @@
 .bb-content ul, .bb-content ol {
   padding-inline-start: 1.65em;
   margin: .9em 0;
+  max-width: 65ch;
 }
 
 .bb-content li {
@@ -286,10 +288,13 @@
 }
 
 .bb-content a.bb-youtube-external {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 10px 14px;
   color: #e1ebd7;
   font-size: .85em;
+  text-decoration: none;
 }
 
 .bb-content button:focus-visible, .bb-content summary:focus-visible, .bb-content [tabindex]:focus-visible {

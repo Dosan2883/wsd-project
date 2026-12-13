@@ -17,7 +17,7 @@ describe('관리자 가격 동기화', () => {
     expect(screen.getByRole('button', { name: '가격 정보 동기화 중…' })).toBeDisabled()
     expect(fetch).toHaveBeenCalledWith('/api/admin/prices/sync', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer admin-token' } }))
     await act(async () => complete(jsonResponse(summary)))
-    expect(await screen.findByRole('status')).toHaveTextContent('전체 5 · 가격 확인 2 · 판매 정보 없음 1 · 미연결 1 · 실패 1')
+    expect(await screen.findByRole('status')).toHaveTextContent(/전체\s*5.*가격 확인\s*2.*판매 정보 없음\s*1.*미연결\s*1.*실패\s*1/)
   })
 
   it('비활성 오류는 가격 영역에 표시한다', async () => {

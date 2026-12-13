@@ -93,6 +93,9 @@ export const gamesKo = {
   priceSyncPending: "가격 정보 동기화 중…",
   priceSyncStart: "전체 가격 정보 동기화",
   priceSyncError: "가격 정보를 동기화하지 못했습니다.",
+  priceStatAvailable: "가격 확인",
+  priceStatNoListing: "판매 정보 없음",
+  priceStatUnmapped: "미연결",
   priceSyncResult: "전체 {total} · 가격 확인 {available} · 판매 정보 없음 {noListing} · 미연결 {unmapped} · 실패 {failed}",
   priceSyncFinished: "최근 수동 실행 완료",
 } satisfies Record<keyof typeof gamesEn, string>
@@ -192,6 +195,9 @@ export const gamesEn = {
   priceSyncPending: 'Syncing prices…',
   priceSyncStart: 'Sync all game prices',
   priceSyncError: 'Could not sync prices.',
+  priceStatAvailable: 'Priced',
+  priceStatNoListing: 'No listings',
+  priceStatUnmapped: 'Unmapped',
   priceSyncResult: '{total} total · {available} priced · {noListing} without listings · {unmapped} unmapped · {failed} failed',
   priceSyncFinished: 'Last manual sync completed',
 }

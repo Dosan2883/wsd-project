@@ -9,6 +9,7 @@ import type { ActionKind, ModerationAction, Report, ReportDetail, UserSnapshot }
 import AdminActionForm from '../admin/AdminActionForm'
 import Pagination from '../../shared/components/Pagination'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton } from '../../shared/components/IconAction'
 
 export type Access = { token: string; onAuthFailure: (failure: ApiError) => void }
 
@@ -37,7 +38,7 @@ export function LoadNotice({ error, reload }: { error?: ApiError; reload: () => 
   const { t, showError } = useLocale()
   return error ? <div className="news-state">
     <p className="error" role="alert">{showError(error, 'adminReportLoadError')}</p>
-    <button type="button" className="filter-button" onClick={reload}>{t('adminRetry')}</button>
+    <IconButton icon="refresh" label={t('adminRetry')} onClick={reload} />
   </div> : <p className="news-state news-loading" role="status"><span className="news-spinner" aria-hidden="true" />{t('adminReportLoading')}</p>
 }
 
@@ -92,7 +93,9 @@ export function ReportDetailScreen({ id, goBack, ...access }: Access & { id: num
   useEffect(() => setUpdated(null), [id])
   const detail = updated ?? data
   return <main className="news-layout report-layout">
-    <button className="text-button back-to-list" type="button" onClick={goBack}>{t('adminBackToReports')}</button>
+    <div className="page-toolbar">
+      <IconButton className="text-button back-to-list" icon="arrowLeft" label={t('adminBackToReports')} onClick={goBack} />
+    </div>
     <h1>{t('adminReportDetail')}</h1>
     {!detail ? <LoadNotice error={error} reload={reload} /> : <>
       <ul className="report-list"><ReportEntry report={detail.report} count={detail.reportCount} /></ul>
@@ -173,10 +176,9 @@ function ModerationForm({ detail, token, onAuthFailure, onComplete, onRefresh }:
     <textarea id="moderation-reason" rows={3} maxLength={limit} required value={reason} disabled={pending} onChange={event => setReason(event.target.value)} />
     {reason.length > limit && <p className="field-help">{t('adminReasonLimit', { limit: formatNumber(limit) })}</p>}
     {error && <p className="error" role="alert">{showError(error, 'adminModerationError')}</p>}
-    {error?.status === 409 && <button className="text-button" type="button" onClick={onRefresh}>{t('adminRefreshDetail')}</button>}
-    <button className="filter-button" type="submit" disabled={pending || !action || !reason.trim() || reason.length > limit || error?.status === 409 || (isReclassification && !gameId)}>
-      {t(pending ? 'adminSaving' : 'adminSaveDecision')}
-    </button>
+    {error?.status === 409 && <IconButton className="text-button" icon="refresh" label={t('adminRefreshDetail')} onClick={onRefresh} />}
+    <IconButton icon="check" busy={pending} type="submit" label={t(pending ? 'adminSaving' : 'adminSaveDecision')}
+      disabled={pending || !action || !reason.trim() || reason.length > limit || error?.status === 409 || (isReclassification && !gameId)} />
   </form>
 }
 
@@ -208,7 +210,7 @@ export function RestoreAction({ entry, onComplete, onRefresh, ...access }: Acces
   return open ? <AdminActionForm {...access} path={`/admin/${target.resource}/${entry.targetId}/restore`}
     version={target.version} previousActionId={entry.id} label={target.label} onComplete={onComplete}
     onCancel={() => setOpen(false)} onRefresh={onRefresh} />
-    : <button className="filter-button" type="button" onClick={() => setOpen(true)}>{target.label}</button>
+    : <IconButton icon="undo" label={target.label} onClick={() => setOpen(true)} />
 }
 
 export function ActionStateText({ entry }: { entry: ModerationAction }) {

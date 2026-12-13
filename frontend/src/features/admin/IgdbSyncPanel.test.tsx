@@ -20,7 +20,7 @@ describe('관리자 IGDB 동기화', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith('/api/admin/games/sync-igdb', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer admin-token' } }))
     await act(async () => finish(jsonResponse(result)))
-    expect(await screen.findByRole('status')).toHaveTextContent('전체 5 · 성공 3 · 미매핑 1 · 실패 1')
+    expect(await screen.findByRole('status')).toHaveTextContent(/전체\s*5.*성공\s*3.*미매핑\s*1.*실패\s*1/)
     expect(screen.getByRole('link', { name: '게임 #2' })).toHaveAttribute('href', '#/games/2')
   })
 

@@ -18,7 +18,7 @@ describe('관리자 Steam 수집 화면', () => {
     show(); const actor = userEvent.setup()
     await screen.findByRole('table')
     await actor.click(screen.getByRole('button', { name: '지금 수집하기' }))
-    expect(await screen.findByText('수집 결과: 성공 · 수신 25 · 신규 25 · 중복 0 · 실패 0')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(/수집 결과.*상태\s*성공.*수신\s*25.*신규\s*25.*중복\s*0.*실패\s*0/)
     expect(fetch).toHaveBeenCalledWith('/api/admin/ingestions', expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer admin-token' } }))
   })
   it('수집중에는중복클릭을막는다', async () => {

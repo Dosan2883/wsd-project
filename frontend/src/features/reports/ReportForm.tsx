@@ -5,6 +5,7 @@ import { useLocale } from '../../shared/i18n/LocaleContext'
 import { reasonLabels } from '../../shared/reports'
 import type { Report, ReportReason, TargetType } from '../../shared/reports'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 
 const formLabels = { ARTICLE: 'reportArticle', COMMENT: 'reportComment', USER: 'reportUser' } as const
 
@@ -50,9 +51,11 @@ export default function ReportForm({ id, token, onAuthFailure, targetType = 'ART
   return <section className={targetType === 'ARTICLE' ? 'article-report' : 'comment-report'} aria-label={label}>
     {!token ? <a className="text-button" href="#/login">{t('reportLogin')}</a> : sent ? <>
       <p role="status" className="notice">{t('reportSent')}</p>
-      <a className="text-button" href="#/my-reports">{t('reportViewMine')}</a>
+      <IconLink icon="flag" label={t('reportViewMine')} href="#/my-reports" />
     </> : <>
-      <button type="button" className="filter-button" aria-expanded={open} onClick={() => setOpen(!open)} disabled={pending}>{label}</button>
+      <IconButton className={targetType === 'ARTICLE' ? 'filter-button' : 'text-button'}
+        icon={targetType === 'USER' ? 'userX' : 'flag'} label={label} aria-expanded={open}
+        onClick={() => setOpen(!open)} disabled={pending} />
       {open && <form className="report-form" onSubmit={submit}>
         {targetType === 'USER' && <p className="field-help">{t('reportEvidenceHint')}</p>}
         <label htmlFor={`${formId}-reason`}>{t('reportReason')}</label>
@@ -64,7 +67,7 @@ export default function ReportForm({ id, token, onAuthFailure, targetType = 'ART
         <label htmlFor={`${formId}-description`}>{t('reportDescription')}</label>
         <textarea id={`${formId}-description`} maxLength={1000} rows={3} value={description} onChange={event => setDescription(event.target.value)} disabled={pending} />
         {error && <p role="alert" className="error">{showError(error, 'reportSendError')}</p>}
-        <button type="submit" className="filter-button" disabled={pending}>{t(pending ? 'reportSending' : 'reportSend')}</button>
+        <IconButton type="submit" icon="send" busy={pending} label={t(pending ? 'reportSending' : 'reportSend')} disabled={pending} />
       </form>}
     </>}
   </section>

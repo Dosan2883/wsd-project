@@ -6,6 +6,7 @@ import PriceSyncPanel from './PriceSyncPanel'
 import type { PageResponse } from '../../shared/api'
 import Pagination from '../../shared/components/Pagination'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
+import { IconButton, StatList } from '../../shared/components/IconAction'
 
 export type IngestionRun = {
   id: number; source: string; trigger: 'MANUAL' | 'SCHEDULED'; status: 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
@@ -91,17 +92,24 @@ export default function IngestionPanel({ token, onAuthFailure }: { token: string
     <div className="ingestion-controls">
       <div><h2>{t('ingestionControls')}</h2><p>{history?.schedulingEnabled === false ? t('ingestionScheduleOff')
         : t('ingestionInterval', { minutes: formatNumber(intervalMinutes) })} {t('ingestionStartHint')}</p></div>
-      <button type="button" className="primary-button ingestion-start" disabled={running || history?.enabled === false} onClick={() => { void collect() }}>
-        {t(history?.enabled === false ? 'ingestionDisabled' : running ? 'ingestionPending' : 'ingestionStart')}
-      </button>
+      <IconButton className="primary-button ingestion-start" icon="play" busy={running}
+        disabled={running || history?.enabled === false}
+        label={t(history?.enabled === false ? 'ingestionDisabled' : running ? 'ingestionPending' : 'ingestionStart')}
+        onClick={() => { void collect() }} />
     </div>
     {error && <p className="error" role="alert">{showError(error.failure, error.fallback)}</p>}
-    {result && <p className="notice" role="status">{t('ingestionResult', {
-      status: t(labels[result.status]), fetched: formatNumber(result.fetchedCount), saved: formatNumber(result.savedCount),
-      duplicate: formatNumber(result.duplicateCount), failed: formatNumber(result.failedCount),
-    })}</p>}
+    {result && <div className="notice" role="status">
+      <p className="result-title">{t('ingestionResultTitle')}</p>
+      <StatList items={[
+        { label: t('ingestionStatus'), value: t(labels[result.status]) },
+        { label: t('ingestionFetched'), value: formatNumber(result.fetchedCount) },
+        { label: t('ingestionSaved'), value: formatNumber(result.savedCount) },
+        { label: t('ingestionDuplicate'), value: formatNumber(result.duplicateCount) },
+        { label: t('ingestionFailed'), value: formatNumber(result.failedCount) },
+      ]} />
+    </div>}
     <div className="list-summary"><h2>{t('ingestionRunHistory')} <span>{formatNumber(history?.totalElements ?? 0)}</span></h2>
-      <button type="button" className="filter-button" disabled={loading} onClick={() => { void load(page) }}>{t('ingestionRefresh')}</button>
+      <IconButton icon="refresh" busy={loading} disabled={loading} label={t('ingestionRefresh')} onClick={() => { void load(page) }} />
     </div>
     {loading && !history && <p className="news-state" role="status">{t('ingestionHistoryLoading')}</p>}
     {history && history.items.length === 0 && <p className="news-state">{t('ingestionHistoryEmpty')}</p>}

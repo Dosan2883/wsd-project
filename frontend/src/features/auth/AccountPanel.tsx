@@ -1,5 +1,7 @@
 import type { Session } from '../../shared/api'
 import { useLocale } from '../../shared/i18n/LocaleContext'
+import Icon from '../../shared/components/Icon'
+import { IconButton } from '../../shared/components/IconAction'
 
 export default function AccountPanel({ session, pending, notice, adminMessage, error, onRefresh, onCheckAdmin }: {
   session: Session; pending: boolean; notice: string; adminMessage: string; error?: string
@@ -18,16 +20,16 @@ export default function AccountPanel({ session, pending, notice, adminMessage, e
       <div><dt>{t('accountStatus')}</dt><dd>{t(session.user.status === 'ACTIVE' ? 'accountActive' : 'accountSuspended')}</dd></div>
       <div><dt>{t('accountJoined')}</dt><dd><time dateTime={session.user.createdAt}>{formatDate(session.user.createdAt)}</time></dd></div>
     </dl>
-    <button type="button" className="primary-button" disabled={pending} onClick={onRefresh}>
-      {t(pending ? 'accountChecking' : 'accountRefresh')}<span aria-hidden="true">↻</span>
-    </button>
-    {session.user.role === 'ADMIN' && <>
-      <p className="field-help">{t('accountAdminHelp')}</p>
-      <button type="button" className="primary-button" disabled={pending} onClick={onCheckAdmin}>
-        {t(pending ? 'accountChecking' : 'accountAdminCheck')}<span aria-hidden="true">↗</span>
-      </button>
-      {adminMessage && <p className="notice" role="status">{adminMessage}</p>}
-    </>}
-    <div className="session-note"><span aria-hidden="true">◈</span><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
+    <div className="account-actions">
+      <IconButton className="primary-button" icon="refresh" busy={pending} disabled={pending}
+        label={t(pending ? 'accountChecking' : 'accountRefresh')} showLabel trailing onClick={onRefresh} />
+      {session.user.role === 'ADMIN' && <>
+        <p className="field-help">{t('accountAdminHelp')}</p>
+        <IconButton className="primary-button" icon="shield" busy={pending} disabled={pending}
+          label={t(pending ? 'accountChecking' : 'accountAdminCheck')} showLabel trailing onClick={onCheckAdmin} />
+        {adminMessage && <p className="notice" role="status">{adminMessage}</p>}
+      </>}
+    </div>
+    <div className="session-note"><Icon name="info" size={16} /><p>{t('accountSessionNote')}<br />{t('accountSessionExpiry')}</p></div>
   </section>
 }

@@ -5,6 +5,8 @@ import { cachedPriceNeedsRefresh, GamePriceSummary } from './GamePriceCard'
 import type { GamePrice } from './GamePriceCard'
 import type { PageResponse } from '../../shared/api'
 import Pagination from '../../shared/components/Pagination'
+import Icon from '../../shared/components/Icon'
+import { IconButton, IconLink } from '../../shared/components/IconAction'
 import { useAbortableAction } from '../../shared/hooks/useAbortableAction'
 import { useLocale } from '../../shared/i18n/LocaleContext'
 import { useRegion } from '../../shared/contexts/RegionContext'
@@ -74,34 +76,42 @@ export default function BookmarkList({ token, onAuthFailure }: {
   }
 
   return <main className="news-layout bookmark-layout">
-    <div className="report-heading"><h1>{t('navMyPage')}</h1><a className="text-button" href="#/account">{t('navAccount')}</a></div>
+    <div className="report-heading"><h1>{t('navMyPage')}</h1><IconLink icon="settings" label={t('navAccount')} href="#/account" /></div>
     <div className="list-summary"><h2>{t('favoritesTitle')} {data && <span>{formatNumber(data.totalElements)}</span>}</h2>
-      <a className="text-button" href="#/articles?onlyBookmarkedGames=true">{t('favoritesNews')}</a></div>
+      <IconLink icon="news" label={t('favoritesNews')} href="#/articles?onlyBookmarkedGames=true" /></div>
     {removed && <p className="notice" role="status">{t('favoritesRemoved')}</p>}
     {writeError && <p className="error" role="alert">{showError(writeError, 'favoritesRemoveError')}</p>}
     {ready && error ? <div className="news-state"><p className="error" role="alert">{showError(error, 'favoritesError')}</p>
-      <button className="filter-button" type="button" onClick={() => setRevision(value => value + 1)}>{t('retryAction')}</button></div>
+      <IconButton icon="refresh" label={t('retryAction')} onClick={() => setRevision(value => value + 1)} /></div>
       : !ready || !data ? <p className="news-state" role="status">{t('favoritesLoading')}</p> : <>
         {data.items.some(item => cachedPriceNeedsRefresh(item.price)) && <p className="field-help">{t('cachedRegionHint')}</p>}
-        {data.items.length === 0 ? <div className="news-state"><p>{t('favoritesEmpty')}</p><a className="text-button" href="#/games">{t('browseGames')}</a></div>
+        {data.items.length === 0 ? <div className="news-state"><p>{t('favoritesEmpty')}</p><IconLink className="filter-button" icon="gamepad" label={t('browseGames')} href="#/games" /></div>
           : <ul className="bookmark-list">{data.items.map(item => {
             const thumbnailUrl = trustedThumbnail(item.coverUrl)
+            const newsLabel = t('favoritesLatest', { count: formatNumber(item.publishedArticleCount) })
             return <li className="bookmark-entry" key={item.gameId}>
             <div className="bookmark-content">
               {thumbnailUrl && <img className="bookmark-thumbnail" src={thumbnailUrl} alt="" loading="lazy"
                 decoding="async" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
               <div>
                 <h3><a href={`#/games/${item.gameId}`}>{localizedGameName(item, locale)}</a></h3>
-                <p className="field-help">{item.genres.join(' · ') || t('noGenres')}{item.releaseDate && ` · ${t('detailRelease')} ${formatDate(item.releaseDate)}`}</p>
+                <div className="card-meta">
+                  <p className="field-help">{item.genres.join(' · ') || t('noGenres')}</p>
+                  {item.releaseDate && <p className="field-help">{t('detailRelease')} {formatDate(item.releaseDate)}</p>}
+                </div>
                 <GamePriceSummary price={item.price} />
-                <a className="text-button" href={`#/articles?gameId=${item.gameId}`}>{t('favoritesLatest', { count: formatNumber(item.publishedArticleCount) })}</a>
+                <a className="text-button with-icon" href={`#/articles?gameId=${item.gameId}`} title={newsLabel}>
+                  <Icon name="news" />
+                  <span className="sr-only">{newsLabel}</span>
+                  <span aria-hidden="true">{formatNumber(item.publishedArticleCount)}</span>
+                </a>
               </div>
             </div>
             <div className="bookmark-footer">
               <span className="field-help">{t('favoritesSaved')} <time dateTime={item.bookmarkedAt}>{formatDateTime(item.bookmarkedAt)}</time></span>
-              <button className="filter-button" type="button" disabled={removing !== null} onClick={() => void remove(item.gameId)}>
-                {t(removing === item.gameId ? 'favoritesRemoving' : 'favoritesRemove')}
-              </button>
+              <IconButton className="filter-button bookmark-toggle" icon="star" filled busy={removing === item.gameId}
+                disabled={removing !== null} label={t(removing === item.gameId ? 'favoritesRemoving' : 'favoritesRemove')}
+                onClick={() => void remove(item.gameId)} />
             </div>
           </li> })}</ul>}
         {(page > 0 || data.totalPages > 1) && <Pagination page={page} totalPages={data.totalPages} label={t('favoritesPages')}

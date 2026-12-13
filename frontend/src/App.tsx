@@ -14,6 +14,7 @@ import GameDetailPage from './features/games/GameDetailPage'
 import GameCatalogPage from './features/games/GameCatalogPage'
 import { useHashChange } from './shared/hooks/useHashChange'
 import HeaderNav from './shared/components/HeaderNav'
+import FooterBar from './shared/components/FooterBar'
 import AuthPanel from './features/auth/AuthPanel'
 import AccountPanel from './features/auth/AccountPanel'
 import { useLocale } from './shared/i18n/LocaleContext'
@@ -233,7 +234,7 @@ export default function App() {
         : session && <AccountPanel session={session} pending={pending} notice={noticeText} error={errorText} adminMessage={adminVerified ? t('adminChecked') : ''}
           onRefresh={() => { void checkAccess(false) }} onCheckAdmin={() => { void checkAccess(true) }} />}
     </main>)}
-    <footer className="footer"><span>© {new Date().getFullYear()} GAMELOG</span><span>{t('footerTagline')}</span></footer>
+    <FooterBar />
   </div>
 }
 
