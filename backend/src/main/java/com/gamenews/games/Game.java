@@ -90,6 +90,20 @@ public class Game {
     public Long getArchiveCursorEpoch() { return archiveCursorEpoch; }
     public boolean isArchiveExhausted() { return archiveExhausted; }
 
+    public static String placeholderName(long steamAppId) {
+        return "Steam 게임 " + steamAppId;
+    }
+
+    public boolean hasPlaceholderName() {
+        return steamAppId != null && (name == null || name.isBlank() || name.equals(placeholderName(steamAppId)));
+    }
+
+    public void updateNameIfPlaceholder(String candidate) {
+        if (!hasPlaceholderName()) return;
+        String normalized = normalizeName(candidate);
+        if (normalized != null) this.name = normalized;
+    }
+
     public void syncIgdb(long igdbId, String englishName, String summary, LocalDate releaseDate, String coverImageId,
                          String genres, String platforms, String officialUrl, Instant at) {
         this.igdbId = igdbId;
@@ -104,9 +118,17 @@ public class Game {
         this.igdbErrorSummary = null;
         this.metadataSource = MetadataSource.IGDB;
         updateEnglishName(englishName);
+        updateNameIfPlaceholder(englishName);
     }
 
     public void syncSteamMetadata(String summary, LocalDate releaseDate, String genresJson, String platformsJson,
+                                  String englishName, String headerImageUrl, String officialUrl, String developersJson, String publishersJson,
+                                  Instant syncedAt) {
+        syncSteamMetadata(null, summary, releaseDate, genresJson, platformsJson, englishName, headerImageUrl,
+            officialUrl, developersJson, publishersJson, syncedAt);
+    }
+
+    public void syncSteamMetadata(String localizedName, String summary, LocalDate releaseDate, String genresJson, String platformsJson,
                                   String englishName, String headerImageUrl, String officialUrl, String developersJson, String publishersJson,
                                   Instant syncedAt) {
         this.headerImageUrl = headerImageUrl;
@@ -114,6 +136,8 @@ public class Game {
         this.steamPublishersJson = publishersJson;
         this.steamMetadataSyncedAt = syncedAt;
         if (metadataSource != MetadataSource.IGDB || this.englishName == null) updateEnglishName(englishName);
+        updateNameIfPlaceholder(localizedName != null && !localizedName.isBlank() ? localizedName
+            : (englishName != null && !englishName.isBlank() ? englishName : this.englishName));
 
         if (metadataSource == MetadataSource.IGDB) return;
         this.summary = summary;
@@ -125,7 +149,14 @@ public class Game {
     }
 
     private void updateEnglishName(String value) {
-        if (value != null && !value.isBlank()) englishName = TextExcerpt.limit(value.strip(), 150);
+        String normalized = normalizeName(value);
+        if (normalized != null) englishName = normalized;
+    }
+
+    private static String normalizeName(String value) {
+        if (value == null) return null;
+        String cleaned = value.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").strip().replaceAll("\\s+", " ");
+        return cleaned.isBlank() ? null : TextExcerpt.limit(cleaned, 150);
     }
     public void markIgdbUnmapped() {
         igdbSyncStatus = IgdbSyncStatus.UNMAPPED;

@@ -8,6 +8,7 @@ import com.gamenews.articles.*;
 import com.gamenews.common.api.ApiException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,10 +123,28 @@ public class SteamCatalog {
         return registerGame(appId, fallbackName).game();
     }
 
+    boolean needsOfficialName(long appId) {
+        if (GAMES.stream().anyMatch(seed -> seed.appId() == appId)) return false;
+        return games.findBySteamAppId(appId).map(Game::hasPlaceholderName).orElse(true);
+    }
+
     Registration registerGame(long appId, String fallbackName) {
-        return games.findBySteamAppId(appId).map(game -> new Registration(game, false)).orElseGet(() -> {
-            var name = GAMES.stream().filter(seed -> seed.appId() == appId).map(Seed::name)
-                .findFirst().orElseGet(() -> cleanName(fallbackName, appId));
+        return games.findBySteamAppId(appId).map(game -> {
+            if (game.hasPlaceholderName()) {
+                String candidate = resolveKnownName(appId, fallbackName);
+                if (candidate != null && !candidate.equals(Game.placeholderName(appId))) {
+                    if (game.getId() != null) {
+                        games.replacePlaceholderName(game.getId(), Game.placeholderName(appId), candidate);
+                    }
+                    game.updateNameIfPlaceholder(candidate);
+                    return new Registration(game.getId() != null
+                        ? games.findBySteamAppId(appId).orElse(game) : game, false);
+                }
+            }
+            return new Registration(game, false);
+        }).orElseGet(() -> {
+            String resolved = resolveKnownName(appId, fallbackName);
+            String name = resolved != null ? resolved : Game.placeholderName(appId);
             try { return new Registration(games.saveAndFlush(new Game(name, appId)), true); }
             catch (DataIntegrityViolationException race) {
                 return new Registration(games.findBySteamAppId(appId).orElseThrow(() -> race), false);
@@ -135,10 +154,17 @@ public class SteamCatalog {
 
     public List<Game> allGames() { return games.findAll(Sort.by("id")); }
 
-    private static String cleanName(String hint, long appId) {
-        if (hint == null) return "Steam 게임 " + appId;
+    private static String resolveKnownName(long appId, String fallbackName) {
+        return GAMES.stream().filter(seed -> seed.appId() == appId).map(Seed::name).findFirst()
+            .or(() -> Optional.ofNullable(cleanName(fallbackName)))
+            .or(() -> FALLBACK_GAMES.stream().filter(seed -> seed.appId() == appId).map(Seed::name).findFirst())
+            .orElse(null);
+    }
+
+    private static String cleanName(String hint) {
+        if (hint == null) return null;
         String name = hint.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").strip().replaceAll("\\s+", " ");
-        if (name.isBlank()) return "Steam 게임 " + appId;
+        if (name.isBlank()) return null;
         if (name.length() <= 150) return name;
         return name.substring(0, Character.isHighSurrogate(name.charAt(149)) ? 149 : 150);
     }

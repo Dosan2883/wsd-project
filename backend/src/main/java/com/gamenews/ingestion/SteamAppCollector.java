@@ -26,15 +26,18 @@ class SteamAppCollector {
 
     private final SteamCatalog catalog;
     private final SteamGateway client;
+    private final SteamAppDetailsClient appDetails;
     private final SteamNewsItemMapper mapper;
     private final ApplicationEventPublisher events;
     private final Semaphore onDemandSlots = new Semaphore(4);
     private final SingleFlight<FlightKey, SteamGameResult> runningApps = new SingleFlight<>();
     private final LinkedHashMap<Long, Instant> nextRefresh = new LinkedHashMap<>(128, 0.75f, true);
 
-    SteamAppCollector(SteamCatalog catalog, SteamGateway client, SteamNewsItemMapper mapper, ApplicationEventPublisher events) {
+    SteamAppCollector(SteamCatalog catalog, SteamGateway client, SteamAppDetailsClient appDetails,
+                      SteamNewsItemMapper mapper, ApplicationEventPublisher events) {
         this.catalog = catalog;
         this.client = client;
+        this.appDetails = appDetails;
         this.mapper = mapper;
         this.events = events;
     }
@@ -106,7 +109,11 @@ class SteamAppCollector {
             }
             result.fetched = items.size();
             renew.run();
-            var registration = catalog.registerGame(appId, gameName);
+            String resolvedName = gameName;
+            if (onDemand && (resolvedName == null || resolvedName.isBlank()) && catalog.needsOfficialName(appId)) {
+                resolvedName = resolveOfficialName(appId);
+            }
+            var registration = catalog.registerGame(appId, resolvedName);
             var game = registration.game();
             result.gameId = game.getId();
             result.createdGame = registration.created();
@@ -137,6 +144,15 @@ class SteamAppCollector {
                 ? error.getMessage() : "게임 수집 중 오류가 발생했습니다."));
         }
         return result;
+    }
+
+    private String resolveOfficialName(long appId) {
+        try {
+            return appDetails.fetchLocalizedName(appId).orElse(null);
+        } catch (RuntimeException error) {
+            logger.warn("AppID {}의 Steam 공식 게임명 조회 실패 ({})", appId, error.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private static String itemError(RuntimeException error) {

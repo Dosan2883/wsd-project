@@ -37,8 +37,23 @@ public class SteamAppDetailsClient {
         String officialUrl,
         List<String> developers,
         List<String> publishers,
-        String englishName
-    ) {}
+        String englishName,
+        String localizedName
+    ) {
+        public Details(
+            String summary,
+            LocalDate releaseDate,
+            List<String> genres,
+            List<String> platforms,
+            String headerImageUrl,
+            String officialUrl,
+            List<String> developers,
+            List<String> publishers,
+            String englishName
+        ) {
+            this(summary, releaseDate, genres, platforms, headerImageUrl, officialUrl, developers, publishers, englishName, null);
+        }
+    }
 
     private static final URI ENDPOINT = URI.create("https://store.steampowered.com/api/appdetails");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -77,6 +92,12 @@ public class SteamAppDetailsClient {
         return fetch(appId, false);
     }
 
+    public Optional<String> fetchLocalizedName(long appId) {
+        return fetchLocalizedDetails(appId)
+            .map(Details::localizedName)
+            .filter(name -> name != null && !name.isBlank());
+    }
+
     private Optional<Details> fetch(long appId, boolean includeEnglishName) {
         if (appId <= 0 || appId > Limits.MAX_STEAM_APP_ID) {
             throw new IllegalArgumentException("Steam 게임 번호가 올바르지 않습니다.");
@@ -102,6 +123,7 @@ public class SteamAppDetailsClient {
                 || returnedId.longValue() != appId)) {
                 throw new ExternalHttpSupport.FetchException("Steam 게임 상세 응답의 게임 번호가 올바르지 않습니다.");
             }
+            String localizedName = name(data.path("name"));
             String englishName = includeEnglishName ? englishName(appId) : null;
             return Optional.of(new Details(
                 summary(data.path("short_description")),
@@ -112,7 +134,8 @@ public class SteamAppDetailsClient {
                 safeHttps(data.path("website")),
                 names(data.path("developers"), Function.identity(), 200),
                 names(data.path("publishers"), Function.identity(), 200),
-                englishName
+                englishName,
+                localizedName
             ));
         } catch (IOException error) {
             throw new ExternalHttpSupport.FetchException("Steam 게임 상세 응답 JSON을 읽을 수 없습니다.");
@@ -132,11 +155,17 @@ public class SteamAppDetailsClient {
             JsonNode returnedId = data.path("steam_appid");
             if (!returnedId.isMissingNode() && (!returnedId.isIntegralNumber() || !returnedId.canConvertToLong()
                 || returnedId.longValue() != appId)) return null;
-            String name = text(data.path("name"));
-            return name == null ? null : TextExcerpt.limit(name, 150);
+            return name(data.path("name"));
         } catch (ExternalHttpSupport.FetchException | IOException error) {
             return null;
         }
+    }
+
+    private static String name(JsonNode value) {
+        String raw = text(value);
+        if (raw == null) return null;
+        String cleaned = raw.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").strip().replaceAll("\\s+", " ");
+        return cleaned.isBlank() ? null : TextExcerpt.limit(cleaned, 150);
     }
 
     private static String summary(JsonNode value) {

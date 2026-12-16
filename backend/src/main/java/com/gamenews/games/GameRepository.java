@@ -49,6 +49,14 @@ public interface GameRepository extends JpaRepository<Game, Long> {
         """)
     void exhaustArchive(@Param("id") long id, @Param("cursor") long cursor, @Param("checkedAt") Instant checkedAt);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("""
+        update Game g set g.name = :name
+        where g.id = :id and (g.name is null or trim(g.name) = '' or g.name = :placeholder)
+        """)
+    int replacePlaceholderName(@Param("id") long id, @Param("placeholder") String placeholder, @Param("name") String name);
+
     @Query(value = """
         SELECT g.* FROM games g
         WHERE (LOWER(g.name) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(g.english_name, '')) LIKE :pattern ESCAPE '!')

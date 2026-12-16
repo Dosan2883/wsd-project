@@ -91,13 +91,15 @@ public class GameMetadataEnrichmentService {
     }
 
     private static boolean hasIgdbDetails(Game game) {
-        return game.getEnglishName() != null && game.getMetadataSource() == Game.MetadataSource.IGDB && game.getIgdbSyncStatus() == Game.IgdbSyncStatus.SYNCED
+        return !game.hasPlaceholderName() && game.getEnglishName() != null
+            && game.getMetadataSource() == Game.MetadataSource.IGDB && game.getIgdbSyncStatus() == Game.IgdbSyncStatus.SYNCED
             && game.getIgdbErrorSummary() == null;
     }
 
     private boolean isSteamFresh(Game game, Instant now) {
         var syncedAt = game.getSteamMetadataSyncedAt();
-        return syncedAt != null && ChronoUnit.HOURS.between(syncedAt, now) < properties.getStaleHours();
+        return !game.hasPlaceholderName() && syncedAt != null
+            && ChronoUnit.HOURS.between(syncedAt, now) < properties.getStaleHours();
     }
 
     private boolean syncSteam(Game target) {
@@ -109,8 +111,8 @@ public class GameMetadataEnrichmentService {
         String developers = JsonStringList.writeBounded(json, details.developers(), 200, 2000);
         String publishers = JsonStringList.writeBounded(json, details.publishers(), 200, 2000);
         return Boolean.TRUE.equals(write.execute(status -> games.findForUpdate(target.getId()).map(game -> {
-            game.syncSteamMetadata(details.summary(), details.releaseDate(), genres, platforms, details.englishName(), details.headerImageUrl(),
-                details.officialUrl(), developers, publishers, Instant.now());
+            game.syncSteamMetadata(details.localizedName(), details.summary(), details.releaseDate(), genres, platforms,
+                details.englishName(), details.headerImageUrl(), details.officialUrl(), developers, publishers, Instant.now());
             return true;
         }).orElse(false)));
     }

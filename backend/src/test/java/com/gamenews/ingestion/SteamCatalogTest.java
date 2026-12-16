@@ -62,4 +62,12 @@ class SteamCatalogTest {
         assertThat(catalog.ensureCatalogPool(50)).isEqualTo(35);
         assertThat(registered).containsKeys(730L, 570L, 578080L, 1245620L, 1086940L, 440L, 252490L, 1938090L);
     }
+
+    @Test void 임시이름으로등록된게임은공식이름이전달되면교체된다() {
+        var placeholder = new Game(Game.placeholderName(781030L), 781030L);
+        registered.put(781030L, placeholder);
+
+        var updated = catalog.game(781030L, "DK Online");
+        assertThat(updated.getName()).isEqualTo("DK Online");
+    }
 }

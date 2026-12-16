@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class IngestionIntegrationTest {
     @MockitoBean SteamGateway client;
+    @MockitoBean SteamAppDetailsClient appDetails;
     @MockitoBean GameMetadataEnrichmentService metadata;
     @Autowired SteamIngestionService service;
     @Autowired SteamCatalog catalog;
@@ -176,26 +177,31 @@ class IngestionIntegrationTest {
     }
 
     @Test void 비회원이새게임을선택하면저장된뉴스와드롭다운이갱신되고정기수집에도포함된다() throws Exception {
-        long appId = 105600;
+        long appId = 781030;
         var items = List.of(announcement(appId));
         doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return items;
         }).when(client).fetchOnDemand(appId);
         doReturn(items).when(client).fetch(appId);
+        when(appDetails.fetchLocalizedName(appId)).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return Optional.of("DK Online");
+        });
 
-        mvc.perform(get("/api/articles").param("steamAppId", "105600").param("gameName", "Terraria"))
+        mvc.perform(get("/api/articles").param("steamAppId", Long.toString(appId)).param("gameName", "위조된 이름"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
             assertThat(articles.count()).isEqualTo(1));
         var registered = games.findBySteamAppId(appId).orElseThrow();
         mvc.perform(get("/api/articles").param("gameId", registered.getId().toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].excerpt").value("새 소식"))
-            .andExpect(jsonPath("$.items[0].game.name").value("Steam 게임 105600"));
-        mvc.perform(get("/api/games")).andExpect(jsonPath("$[?(@.steamAppId == 105600)].name").value("Steam 게임 105600"));
+            .andExpect(jsonPath("$.items[0].game.name").value("DK Online"));
+        mvc.perform(get("/api/games")).andExpect(jsonPath("$[?(@.steamAppId == 781030)].name").value("DK Online"));
         mvc.perform(get("/api/articles").param("gameId", registered.getId().toString()).param("q", "업데이트"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         verify(client, times(1)).fetchOnDemand(appId);
+        verify(appDetails, times(1)).fetchLocalizedName(appId);
         verify(metadata, timeout(5000).times(1)).syncTargets(List.of(registered.getId()), true);
         assertThat(articles.count()).isEqualTo(1);
 
@@ -203,6 +209,20 @@ class IngestionIntegrationTest {
         assertThat(scheduled.savedCount()).isEqualTo(25);
         assertThat(scheduled.duplicateCount()).isEqualTo(1);
         verify(client).fetch(appId);
+    }
+
+    @Test void 신규게임명조회실패시임시이름으로수집을계속한다() throws Exception {
+        long appId = 781031;
+        doReturn(List.of(announcement(appId))).when(client).fetchOnDemand(appId);
+        when(appDetails.fetchLocalizedName(appId)).thenThrow(new com.gamenews.common.http.ExternalHttpSupport.FetchException("timeout"));
+
+        mvc.perform(get("/api/articles").param("steamAppId", Long.toString(appId)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+            assertThat(articles.count()).isEqualTo(1));
+        var registered = games.findBySteamAppId(appId).orElseThrow();
+        assertThat(registered.getName()).isEqualTo("Steam 게임 781031");
+        verify(metadata, timeout(5000).times(1)).syncTargets(List.of(registered.getId()), true);
     }
 
     @Test void 빈공지와Steam장애시조회가성공하고저장된기사는계속보인다() throws Exception {

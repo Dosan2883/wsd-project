@@ -54,4 +54,28 @@ class GameMetadataEnrichmentIntegrationTest {
         assertThat(service.syncTargets(List.of(mapped.getId(), unmapped.getId()), true).available()).isEqualTo(2);
         verify(steam, times(1)).fetch(unmapped.getSteamAppId());
     }
+
+    @Test void 임시이름으로저장된게임은메타데이터동기화시공식게임명으로교체된다() {
+        var igdbPlaceholder = games.saveAndFlush(new Game(Game.placeholderName(999003L), 999003L));
+        var steamPlaceholder = new Game(Game.placeholderName(781030L), 781030L);
+        steamPlaceholder.syncSteamMetadata("기존 소개", LocalDate.of(2019, 1, 1), "[]", "[\"Windows\"]", null,
+            null, null, "[]", "[]", java.time.Instant.now());
+        steamPlaceholder = games.saveAndFlush(steamPlaceholder);
+
+        when(igdb.available()).thenReturn(true);
+        when(igdb.fetch(List.of(igdbPlaceholder.getSteamAppId(), steamPlaceholder.getSteamAppId()))).thenReturn(Map.of(
+            igdbPlaceholder.getSteamAppId(),
+            new IgdbGateway.Metadata(99903L, "IGDB 소개", LocalDate.of(2024, 1, 1), "cover13",
+                List.of("RPG"), List.of("PC"), null, List.of(), "Official IGDB Title")));
+        when(steam.fetch(781030L)).thenReturn(Optional.of(new SteamAppDetailsClient.Details(
+            "DK 온라인 소개", LocalDate.of(2019, 2, 1), List.of("MMORPG"), List.of("Windows"),
+            null, "https://example.com/dk", List.of("Masangsoft"), List.of("Masangsoft"),
+            "DK Online", "DK 온라인")));
+
+        assertThat(service.syncTargets(List.of(igdbPlaceholder.getId(), steamPlaceholder.getId()), true))
+            .isEqualTo(new GameMetadataEnrichmentService.Result(2, 0));
+        assertThat(details.detail(igdbPlaceholder.getId()).name()).isEqualTo("Official IGDB Title");
+        assertThat(details.detail(steamPlaceholder.getId()).name()).isEqualTo("DK 온라인");
+        assertThat(details.detail(steamPlaceholder.getId()).englishName()).isEqualTo("DK Online");
+    }
 }
