@@ -4,6 +4,8 @@
 /절대로 깃허브에 올리지마.txt
 /tmp/
 /output/
+/videos/*
+!/videos/.gitkeep
 .env
 **/target/
 **/node_modules/
